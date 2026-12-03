@@ -1,11 +1,11 @@
 # NasVital (EmmcGuard) 部署示例（兼容极空间 Compose 路径校验，无需手动挂载 /sys 或 /proc）
-# 1. 15688 是浏览器访问面板的端口，如被占用请更换
-# 2. ./data 用于保存历史趋势记录与首次声明确认状态，换机或重建容器时请保留这个目录
-# 3. Linux 容器默认自带 /sys 与 /proc 视图，程序自动只读采集；pid: host 用于在 bridge 模式下读取宿主机真实网卡吞吐
+# 1. 15688 是浏览器访问面板的端口，如被占用请更换；v0.4.1+ 内置密码登录防护，全新部署首次打开需创建管理员账号（公网反代请保持开启并配 HTTPS；老版本保留 ./data 升级默认维持免密，可在「设置 → 访问安全」开启）
+# 2. ./data 用于保存历史趋势记录、面板配置、首次声明状态与本地加密登录配置（auth.json），换机或重建容器时请保留这个目录
+# 3. Linux 容器默认自带 /sys 与 /proc 视图，程序自动只读采集；pid: host 用于读取宿主机真实网卡吞吐、挂载点与活跃写入进程
 services:
   nasvital:
-    # 直接写 666uos/nasvital:latest（不要加 registry-1.docker.io/ 前缀，否则会绕过极空间/飞牛等 NAS 内置的镜像加速源）
-    image: 666uos/nasvital:latest
+    # 默认使用国内加速源拉取；海外或已配代理环境可直接写 666uos/nasvital:latest（切勿拼接 registry-1.docker.io/ 前缀）
+    image: docker.1ms.run/666uos/nasvital:latest
     container_name: NasVital
     # 如需开机自启保持 unless-stopped；若首次部署排障担心异常循环重启，可按极空间建议先设为 "no"
     restart: unless-stopped
@@ -19,10 +19,16 @@ services:
       - TZ=Asia/Shanghai
       # 多久扫描一次寿命寄存器与物理盘 SMART，默认 5 分钟足够
       - EMMCGUARD_INTERVAL=5m
-      # 历史趋势保留多久
+      # 历史趋势默认保留 180 天（可在页面「设置」中按 30/90/180/365 天调整）
       - EMMCGUARD_RETAIN=4320h
-    # 开启后可读取磁盘 SMART 信息（NVMe 寿命/温度/通电时长/坏道数），CPU/内存/网络/温度不受影响、默认即可用。
-    # 如果你的 NAS 不支持特权模式，删掉下面这一行也没关系，SMART 部分会降级展示基础容量与实时读写速率。
+      # 可选：全新部署首次启动直接预置登录账号（防公网反代初始化空窗；8 位+ 含字母数字，生效后建议移除）
+      # - EMMCGUARD_AUTH_USER=admin
+      # - EMMCGUARD_AUTH_PASS=请填写8位以上含字母与数字的强密码
+      # 可选：忘记密码时可临时设为 true 启动一次重置后移除（也支持免重启：直接在 ./data 新建空文件/空文件夹 RESET_PASSWORD 或删 auth.json）
+      # - EMMCGUARD_RESET_AUTH=true
+    # 开启后可读取：1) NVMe/SATA/桥接 eMMC 磁盘 SMART（对机械盘默认启用 -n standby 与避让 drivetemp，USB 外接盘默认跳过防止超时复位）；
+    # 2) 宿主机进程写入排行与活跃文件路径（/proc/<pid>/io）；3) ext4 超级块分区建盘时间（s_mkfs_time）与累计写入。
+    # 如 NAS 不支持特权模式，删掉下面这一行也能正常运行，上述三项会优雅降级，原生 eMMC、CPU/内存/网络/温度与盘级实时读写不受影响。
     privileged: true
     # 可选（推荐标准 Docker CLI 用户开启，限制容器 stdout 日志体积上限）：
     # logging:

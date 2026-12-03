@@ -1,10 +1,13 @@
 .git
 .github
 .DS_Store
+._.DS_Store
 *.md
-!README.md
+*.tar
+*.log
 data/
 delivery/
 docs/
 *.tmp
 emmcguard
+nasvital

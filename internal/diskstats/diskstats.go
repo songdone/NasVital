@@ -26,7 +26,7 @@ func ReadRaw(procRoot string) (map[string]RawStat, error) {
 		procRoot = "/proc"
 	}
 	path := filepath.Join(procRoot, "diskstats")
-	if procRoot == "/host/proc" {
+	if filepath.Clean(procRoot) != "/proc" {
 		if _, err := os.Stat(path); err != nil {
 			path = "/proc/diskstats"
 		}
@@ -45,11 +45,11 @@ func ReadRaw(procRoot string) (map[string]RawStat, error) {
 			continue
 		}
 		name := fields[2]
-		reads, _ := strconv.ParseUint(fields[3], 10, 64)
-		sectorsRead, _ := strconv.ParseUint(fields[5], 10, 64)
+		reads, err0 := strconv.ParseUint(fields[3], 10, 64)
+		sectorsRead, errR := strconv.ParseUint(fields[5], 10, 64)
 		writes, err1 := strconv.ParseUint(fields[7], 10, 64)
 		sectorsWritten, err2 := strconv.ParseUint(fields[9], 10, 64)
-		if err1 != nil || err2 != nil {
+		if err0 != nil || errR != nil || err1 != nil || err2 != nil {
 			continue
 		}
 		out[name] = RawStat{

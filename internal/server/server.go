@@ -3,16 +3,24 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"math"
+	"mime"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,8 +45,11 @@ type Config struct {
 	Retain       time.Duration // 历史保留时长
 	MinGap       time.Duration // 同设备落盘最小间隔
 	WebFS        fs.FS         // 内嵌的前端静态文件
-	Version      string
-	Demo         bool // 演示模式：用虚构数据展示界面，不读取真实硬件（预览/开发用，生产不要开启）
+	Version       string
+	Demo          bool   // 演示模式：用虚构数据展示界面，不读取真实硬件（预览/开发用，生产不要开启）
+	ResetAuth     bool   // 启动时强制重置登录密码并回到首次部署账号初始化页
+	InitAuthUser  string // 可选：首次部署时通过环境变量直接预置登录用户名（防止公网部署初始化空窗）
+	InitAuthPass  string // 可选：首次部署时通过环境变量直接预置登录密码
 }
 
 // Server 持有运行时状态：最近一次扫描结果的缓存，以及历史存储。
@@ -49,7 +60,10 @@ type Server struct {
 	smartDaily   *store.DiskSmartStore
 	writersDaily *store.WritersDailyStore
 	settings     *store.SettingsStore
-	mu         sync.RWMutex
+	auth         *store.AuthStore
+	loginLimiter *loginRateLimiter
+	authSem      chan struct{}
+	mu           sync.RWMutex
 	last       []emmc.Device
 	lastErr    string
 	lastAt     time.Time
@@ -61,20 +75,35 @@ type Server struct {
 	ioSeries  map[string][]ioPoint  // 设备名 -> 最近若干个采样点（用于画速率/IOPS 折线图）
 	ioCum     map[string][]cumPoint // 设备名 -> 最近 24 小时的累计写入字节数快照（用于算 24h 总写入量/DWPD）
 
-	iotopSampler *iotop.Sampler
+	iotopSampler    *iotop.Sampler
+	writersSampleMu sync.Mutex
 
 	sysSampler  *health.Sampler
 	sysMu       sync.RWMutex
 	sysLast     health.SystemInfo
 	sysSeries   []health.SystemPoint
 	lastSMARTAt time.Time
+	lastRoles   map[string]sysDiskRole
+
+	ext4Cache *ext4Cache
 
 	startedAt      time.Time
 	lastWebHit     atomic.Int64 // Unix 秒：最近一次前端请求时间，用于无人访问自动降频省电
 	lastWritersHit atomic.Int64 // Unix 秒：最近一次请求 /api/writers 时间，30s 无访问即暂停 /proc/<pid>/io 遍历
+	smartMu         sync.Mutex
+	smartRunning    bool
+	smartNeedRerun  bool
+	lastManualSMART time.Time
+	settingsApplyMu sync.Mutex
+	appliedRetain   int
+	ctx            context.Context
+	cancel         context.CancelFunc
 	stopCh         chan struct{}
 	stopOnce       sync.Once
+	bgWG           sync.WaitGroup
+	srvMu          sync.Mutex
 	httpSrv        *http.Server
+	closed         bool
 
 	consentMu sync.Mutex
 }
@@ -90,13 +119,80 @@ type cumPoint struct {
 	Bytes uint64
 }
 
+func diskFingerprint(model, serial string) string {
+	s := strings.TrimSpace(serial)
+	m := strings.TrimSpace(model)
+	if s == "" && m == "" {
+		return ""
+	}
+	if s != "" {
+		sum := sha256.Sum256([]byte(s))
+		return "sn_" + hex.EncodeToString(sum[:6])
+	}
+	sum := sha256.Sum256([]byte(m + "|"))
+	return "mdl_" + hex.EncodeToString(sum[:6])
+}
+
+func nearestRetainDays(d time.Duration) int {
+	days := int(math.Round(d.Hours() / 24.0))
+	switch {
+	case days <= 45:
+		return 30
+	case days <= 135:
+		return 90
+	case days <= 270:
+		return 180
+	default:
+		return 365
+	}
+}
+
 // New 构造并立即执行一次扫描，确保启动后第一个请求就有数据可用。
 func New(cfg Config) (*Server, error) {
+	if cfg.ScanInterval < 10*time.Second {
+		if cfg.ScanInterval > 0 {
+			log.Printf("扫描间隔 %s 低于安全下限 10s，已自动重置为 5m", cfg.ScanInterval)
+		}
+		cfg.ScanInterval = 5 * time.Minute
+	}
+	// 先打开 AuthStore（在写入 settings.json 之前，以免首次启动写出 settings.json 被误判为老版本升级）
+	authStore, err := store.OpenAuth(cfg.DataDir, cfg.ResetAuth)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.InitAuthUser != "" && cfg.InitAuthPass != "" {
+		applied, bErr := authStore.BootstrapFromEnv(cfg.InitAuthUser, cfg.InitAuthPass)
+		if bErr != nil {
+			if needsSetup, _ := authStore.NeedsGate(); needsSetup {
+				return nil, fmt.Errorf("通过环境变量 EMMCGUARD_AUTH_USER / EMMCGUARD_AUTH_PASS 预置初始登录账号失败（拒绝以未保护状态启动）：%w", bErr)
+			}
+			log.Printf("通过环境变量预置登录账号未生效：%v", bErr)
+		} else if applied {
+			log.Printf("已通过环境变量完成首次登录账号预置（用户名：%s），后续建议从 Compose 移除明文密码变量", cfg.InitAuthUser)
+		}
+	} else if cfg.InitAuthUser != "" || cfg.InitAuthPass != "" {
+		log.Printf("警告：仅设置了 EMMCGUARD_AUTH_USER 或 EMMCGUARD_AUTH_PASS 中的一项，环境变量预置未生效（需同时配置两项）")
+	}
 	settingsStore, err := store.OpenSettings(cfg.DataDir)
 	if err != nil {
 		return nil, err
 	}
 	st := settingsStore.Get()
+	// 首次启动尚无 settings.json 时，尊重用户通过 EMMCGUARD_RETAIN / -retain 传入的保留时长
+	if cfg.Retain > 0 {
+		rd := nearestRetainDays(cfg.Retain)
+		if !settingsStore.ExistedOnBoot() {
+			if rd != st.RetentionDays {
+				log.Printf("首次初始化：按 EMMCGUARD_RETAIN=%s 匹配并保存保留时长为 %d 天（可选档位 30/90/180/365 天）", cfg.Retain, rd)
+				st.RetentionDays = rd
+				if saved, err := settingsStore.Save(st); err == nil {
+					st = saved
+				}
+			}
+		} else if rd != st.RetentionDays {
+			log.Printf("提示：/data/settings.json 已存在（保留 %d 天），优先采用界面配置而非 EMMCGUARD_RETAIN=%s；如需调整请在页面「设置」中修改", st.RetentionDays, cfg.Retain)
+		}
+	}
 	retainDays := st.RetentionDays
 	if retainDays <= 0 {
 		retainDays = 180
@@ -117,11 +213,13 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	smartDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
 	writersDaily, err := store.OpenWritersDaily(cfg.DataDir, retainDays)
 	if err != nil {
 		return nil, err
 	}
 	writersDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	rootCtx, rootCancel := context.WithCancel(context.Background())
 	s := &Server{
 		cfg:          cfg,
 		hist:         h,
@@ -129,19 +227,37 @@ func New(cfg Config) (*Server, error) {
 		smartDaily:   smartDaily,
 		writersDaily: writersDaily,
 		settings:     settingsStore,
+		auth:         authStore,
+		loginLimiter: newLoginRateLimiter(),
+		authSem:      make(chan struct{}, 4),
 		ioLastRaw:    make(map[string]diskstats.RawStat),
 		ioSeries:     make(map[string][]ioPoint),
 		ioCum:        make(map[string][]cumPoint),
 		iotopSampler: iotop.NewSampler(),
 		sysSampler:   health.NewSampler(),
-		startedAt:    time.Now(),
-		stopCh:       make(chan struct{}),
+		ext4Cache:    newExt4Cache(),
+		startedAt:     time.Now(),
+		appliedRetain: retainDays,
+		ctx:           rootCtx,
+		cancel:        rootCancel,
+		stopCh:        make(chan struct{}),
 	}
 	if cfg.Demo {
 		s.seedDemoHistory()
 		s.seedDemoDailyIO()
 		writersDaily.SeedDemo(time.Now())
 	} else {
+		// 依据宿主机真实全量挂载表对旧版 writers_daily.json 做一次性脱敏清洗与目标盘纠偏（不以容器内路径覆写已确认目标）
+		if allMounts := iotop.ResolveAllMounts(cfg.ProcRoot); len(allMounts) > 0 {
+			writersDaily.Reconcile(
+				iotop.SanitizeCmdline,
+				iotop.SanitizeText,
+				iotop.IsNoiseFile,
+				func(name, cmd, container string, files []string) (string, bool) {
+					return iotop.ClassifyWriterTargetForReconcile(name, cmd, container, files, allMounts)
+				},
+			)
+		}
 		s.sampleSystem(true)
 	}
 	s.scanOnce()
@@ -163,6 +279,7 @@ func (s *Server) applyStorageSettings(st store.Settings, pruneNow bool) {
 	}
 	if s.smartDaily != nil {
 		s.smartDaily.SetRetainDays(days)
+		s.smartDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
 	}
 	if s.writersDaily != nil {
 		s.writersDaily.SetRetainDays(days)
@@ -199,26 +316,77 @@ func (s *Server) pruneAll() {
 	}
 }
 
-// Close 优雅停止后台循环并立即把未落盘的当日写入计数刷盘保存，防止容器停止丢数。
+// Close 优雅停止后台循环、取消在途 smartctl 探测并限时等待后台协程退出后立即刷盘，防止被 Docker 10s SIGKILL 强杀丢数据。
 func (s *Server) Close() {
+	s.closeWithTimeout(5 * time.Second)
+}
+
+func (s *Server) closeWithTimeout(waitBudget time.Duration) {
+	s.srvMu.Lock()
+	s.closed = true
+	s.srvMu.Unlock()
+
 	s.stopOnce.Do(func() {
+		if s.cancel != nil {
+			s.cancel()
+		}
 		close(s.stopCh)
 	})
+
+	done := make(chan struct{})
+	go func() {
+		s.bgWG.Wait()
+		close(done)
+	}()
+	if waitBudget > 0 {
+		select {
+		case <-done:
+		case <-time.After(waitBudget):
+			log.Printf("提示：部分后台探测未在 %s 内返回，优先刷盘持久化历史数据", waitBudget)
+		}
+	} else {
+		<-done
+	}
+
 	if s.dailyIO != nil {
 		_ = s.dailyIO.Flush()
 	}
 	if s.writersDaily != nil {
 		_ = s.writersDaily.Flush()
 	}
+	if s.smartDaily != nil {
+		_ = s.smartDaily.Flush()
+	}
 }
 
-// Shutdown 优雅关闭 HTTP 服务并持久化内存缓冲。
+// Shutdown 优雅排空在途 HTTP 请求、立即取消在途 smartctl 探测并按剩余预算等待后台退出与刷盘。
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.srvMu.Lock()
+	s.closed = true
+	srv := s.httpSrv
+	s.srvMu.Unlock()
+
+	// 先触发 stopCh 与 s.cancel()，让正在执行的 smartctl 与后台循环并行中止，不必苦等 HTTP 排空后才开始取消
+	s.stopOnce.Do(func() {
+		if s.cancel != nil {
+			s.cancel()
+		}
+		close(s.stopCh)
+	})
+
 	var err error
-	if s.httpSrv != nil {
-		err = s.httpSrv.Shutdown(ctx)
+	if srv != nil {
+		err = srv.Shutdown(ctx)
 	}
-	s.Close()
+	waitBudget := 4 * time.Second
+	if dl, ok := ctx.Deadline(); ok {
+		if rem := time.Until(dl) - time.Second; rem > 500*time.Millisecond && rem < waitBudget {
+			waitBudget = rem
+		} else if rem <= 500*time.Millisecond {
+			waitBudget = 500 * time.Millisecond
+		}
+	}
+	s.closeWithTimeout(waitBudget)
 	return err
 }
 
@@ -237,15 +405,15 @@ func (s *Server) isIdlePowerSave(windowSec int64) bool {
 	return time.Now().Unix()-last > windowSec
 }
 
-// Run 启动后台扫描循环与 HTTP 服务，阻塞直到出错或优雅关闭。
-func (s *Server) Run() error {
-	go s.scanLoop()
-	go s.pruneLoop()
-	go s.diskIOLoop()
-	go s.systemLoop()
-	go s.writersLoop()
-
+// Handler 返回完整挂载了认证中间件、路由与日志中间件的 HTTP 处理器（便于运行与集成测试复用）。
+func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/auth/status", s.handleAuthStatus)
+	mux.HandleFunc("/api/auth/setup", s.handleAuthSetup)
+	mux.HandleFunc("/api/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("/api/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("/api/auth/config", s.handleAuthConfig)
+	mux.HandleFunc("/api/auth/revoke-all", s.handleAuthRevokeAll)
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/scan", s.handleScan)
 	mux.HandleFunc("/api/consent", s.handleConsent)
@@ -263,15 +431,41 @@ func (s *Server) Run() error {
 	mux.HandleFunc("/api/writers", s.handleWriters)
 	mux.HandleFunc("/api/report", s.handleReport)
 	mux.Handle("/", s.staticHandler(http.FileServer(http.FS(s.cfg.WebFS))))
+	return s.logMiddleware(s.securityHeadersMiddleware(s.authMiddleware(mux)))
+}
 
-	s.httpSrv = &http.Server{
+// Run 启动后台扫描循环与 HTTP 服务，阻塞直到出错或优雅关闭。
+func (s *Server) Run() error {
+	srv := &http.Server{
 		Addr:              s.cfg.Listen,
-		Handler:           s.logMiddleware(mux),
+		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	bgLoops := []func(){s.scanLoop, s.pruneLoop, s.diskIOLoop, s.systemLoop, s.writersLoop}
+	// 在同一把锁下原子检查 s.closed、注册 httpSrv 并完成 bgWG.Add，杜绝与早期 SIGTERM 的 WaitGroup 并发 panic 竞态
+	s.srvMu.Lock()
+	if s.closed {
+		s.srvMu.Unlock()
+		return nil
+	}
+	s.httpSrv = srv
+	s.bgWG.Add(len(bgLoops))
+	s.srvMu.Unlock()
+
+	for _, fn := range bgLoops {
+		loopFn := fn
+		go func() {
+			defer s.bgWG.Done()
+			loopFn()
+		}()
 	}
 
 	log.Printf("NasVital (EmmcGuard) %s 正在监听 %s", s.cfg.Version, s.cfg.Listen)
-	err := s.httpSrv.ListenAndServe()
+	err := srv.ListenAndServe()
 	if err == http.ErrServerClosed {
 		return nil
 	}
@@ -319,13 +513,26 @@ func (s *Server) scanOnce() {
 			s.sysMu.RUnlock()
 
 			allMounts := iotop.ResolveAllMounts(s.cfg.ProcRoot)
-			var roles map[string]sysDiskRole
-			devices, roles = classifyAndBuildSystemDevices(nativeDevices, sysDisks, allMounts)
-			if len(roles) > 0 {
-				s.sysMu.Lock()
-				applyRolesToDisks(s.sysLast.Disks, roles)
-				s.sysMu.Unlock()
+			ext4ByDisk := collectExt4ByDiskWithCache(s.cfg.SysRoot, "/dev", iotop.ResolveMounts(s.cfg.ProcRoot), allMounts, time.Now(), s.ext4Cache)
+			factor := 1000
+			showEst := false
+			if s.settings != nil {
+				st := s.settings.Get()
+				factor = st.EnduranceFactor
+				showEst = st.ShowLifespanEstimate
 			}
+			var roles map[string]sysDiskRole
+			devices, roles = classifyAndBuildSystemDevicesWithSettings(nativeDevices, sysDisks, allMounts, ext4ByDisk, factor, s.probeOptions(), showEst)
+			s.sysMu.Lock()
+			// Copy-on-write 替换切片并无条件提交 roles（含空表），防止启动顺序导致旧系统盘徽章粘滞
+			if len(s.sysLast.Disks) > 0 {
+				clonedDisks := make([]health.DiskSMART, len(s.sysLast.Disks))
+				copy(clonedDisks, s.sysLast.Disks)
+				applyRolesToDisks(clonedDisks, roles)
+				s.sysLast.Disks = clonedDisks
+			}
+			s.lastRoles = roles
+			s.sysMu.Unlock()
 		}
 	}
 	now := time.Now()
@@ -385,6 +592,91 @@ type healthResponse struct {
 	Overall     string        `json:"overall"` // 全机汇总等级：ok/warn/crit/unknown
 }
 
+func (s *Server) showLifespanEstimate() bool {
+	if s.settings == nil {
+		return false
+	}
+	return s.settings.Get().ShowLifespanEstimate
+}
+
+// ext4HeadlinePrefix 从 ext4_lifetime 系统盘摘要中安全提取首段原因前缀（不切分全角/半角括号内部的逗号）。
+func ext4HeadlinePrefix(headline string) string {
+	for _, sep := range []string{"，当前展示", "，已基于", "，按 "} {
+		if idx := strings.Index(headline, sep); idx > 0 {
+			return headline[:idx]
+		}
+	}
+	depth := 0
+	for i, r := range headline {
+		switch r {
+		case '（', '(':
+			depth++
+		case '）', ')':
+			if depth > 0 {
+				depth--
+			}
+		case '，':
+			if depth == 0 && i > 0 {
+				return headline[:i]
+			}
+		}
+	}
+	return "系统盘"
+}
+
+func sanitizeDevicesForLifespan(devices []emmc.Device, showEst bool) []emmc.Device {
+	if showEst || len(devices) == 0 {
+		return devices
+	}
+	out := make([]emmc.Device, len(devices))
+	copy(out, devices)
+	for i := range out {
+		out[i].EstRemainDays = nil
+		out[i].EstTotalTBW = nil
+		out[i].TransportNote = strings.ReplaceAll(out[i].TransportNote, "ext4 超级块估算", "ext4 超级块实测")
+		if out[i].Health.Source == "ext4_lifetime" {
+			isBreaker := strings.Contains(out[i].Health.Headline, "熔断") || strings.Contains(out[i].Health.LevelLabel, "熔断")
+			// 若该设备在估算开启状态下生成了估算百分比或预警等级，仅清洗估算字段并保留 SkipReason 原因前缀；
+			// 若处于 SMART 超时熔断状态，仍必须保留 warn / 探测已熔断，不得掩盖磁盘超时告警。
+			if out[i].Health.UsedPercent >= 0 || (!isBreaker && out[i].Health.Level != "ok") || strings.Contains(out[i].Health.Headline, "估算") {
+				writtenTB := float64(out[i].Ext4TotalWrittenBytes) / 1e12
+				ageTxt := ""
+				if out[i].Ext4AgeDays >= 1 {
+					ageTxt = fmt.Sprintf(" / 分区建盘约 %.0f 天", out[i].Ext4AgeDays)
+				}
+				prefix := ext4HeadlinePrefix(out[i].Health.Headline)
+				if isBreaker {
+					out[i].Health.Level = "warn"
+					out[i].Health.LevelLabel = "探测已熔断"
+				} else {
+					out[i].Health.Level = "ok"
+					out[i].Health.LevelLabel = "ext4 实测追踪"
+				}
+				out[i].Health.UsedPercent = -1
+				out[i].Health.Headline = fmt.Sprintf("%s，当前展示 ext4 超级块建盘累计写入（%.2f TB%s）。", prefix, writtenTB, ageTxt)
+			}
+		}
+	}
+	return out
+}
+
+func sanitizeDisksForLifespan(disks []health.DiskSMART, showEst bool) []health.DiskSMART {
+	if showEst || len(disks) == 0 {
+		return disks
+	}
+	out := make([]health.DiskSMART, len(disks))
+	copy(out, disks)
+	for i := range out {
+		out[i].EstRemainDays = nil
+		out[i].EstTotalTBW = nil
+		if out[i].Kind == "NVMe SSD" || out[i].Kind == "SATA SSD" {
+			out[i].LifespanConfidence = ""
+			out[i].LifespanSummary = ""
+		}
+	}
+	return out
+}
+
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	devices := s.last
@@ -392,8 +684,141 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	at := s.lastAt
 	s.mu.RUnlock()
 
-	resp := healthResponse{GeneratedAt: at, Devices: devices, Error: errMsg, Overall: overallLevel(devices)}
+	viewDevices := sanitizeDevicesForLifespan(devices, s.showLifespanEstimate())
+	resp := healthResponse{GeneratedAt: at, Devices: viewDevices, Error: errMsg, Overall: overallLevel(viewDevices)}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func canonicalHostPort(rawHost, scheme string) (string, bool) {
+	h := strings.TrimSpace(rawHost)
+	if h == "" {
+		return "", false
+	}
+	host, port, err := net.SplitHostPort(h)
+	if err != nil {
+		// 没有端口，可能是裸域名、IPv4 或带括号/不带括号的 IPv6
+		host = strings.TrimPrefix(strings.TrimSuffix(h, "]"), "[")
+		port = ""
+	}
+	if addr, ok := parseHostAddr(host); ok {
+		host = addr.String()
+	} else {
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+	}
+	if host == "" {
+		return "", false
+	}
+	sch := strings.ToLower(strings.TrimSpace(scheme))
+	if (sch == "http" && port == "80") || (sch == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		return net.JoinHostPort(host, port), true
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]", true
+	}
+	return host, true
+}
+
+func requestOriginMatchesAllowedHosts(u *url.URL, r *http.Request) bool {
+	if u == nil {
+		return false
+	}
+	sch := strings.ToLower(strings.TrimSpace(u.Scheme))
+	if sch != "http" && sch != "https" {
+		return false
+	}
+	if isRequestHTTPS(r) && sch != "https" {
+		return false
+	}
+	origHost, ok := canonicalHostPort(u.Host, sch)
+	if !ok {
+		return false
+	}
+	candidates := []string{r.Host}
+	if isTrustedProxyAddr(r.RemoteAddr) {
+		for _, rawXFH := range r.Header.Values("X-Forwarded-Host") {
+			xfh := strings.TrimSpace(rawXFH)
+			if xfh == "" {
+				continue
+			}
+			if idx := strings.IndexByte(xfh, ','); idx >= 0 {
+				xfh = strings.TrimSpace(xfh[:idx])
+			}
+			if xfh != "" {
+				candidates = append(candidates, xfh)
+			}
+		}
+	}
+	for _, cand := range candidates {
+		if norm, ok := canonicalHostPort(cand, sch); ok && strings.EqualFold(origHost, norm) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkSameOriginPost 拦截跨站/跨子域 CSRF 请求：
+// 1. 无条件拒绝 Sec-Fetch-Site: cross-site / same-site；
+// 2. 非 same-origin 时校验 Origin（无 Origin 时兜底校验 Referer）与 Host / 可信反代 X-Forwarded-Host 一致性（兼容默认端口、IPv6 及 HTTP/HTTPS 反代）；
+// 3. requireJSON=true 时强制 Content-Type 媒体类型为精确 application/json，封堵空 Content-Type 与 text/plain 伪装绕过。
+func checkSameOriginPost(w http.ResponseWriter, r *http.Request, requireJSON bool) bool {
+	sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")))
+	if sfs == "cross-site" || sfs == "same-site" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "禁止跨站或跨子域修改请求"})
+		return false
+	}
+	if sfs != "same-origin" {
+		if orig := strings.TrimSpace(r.Header.Get("Origin")); orig != "" {
+			u, err := url.Parse(orig)
+			if err != nil || !requestOriginMatchesAllowedHosts(u, r) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Origin 来源不匹配"})
+				return false
+			}
+		} else if sfs == "" {
+			if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+				u, err := url.Parse(ref)
+				if err != nil || !requestOriginMatchesAllowedHosts(u, r) {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "Referer 来源不匹配"})
+					return false
+				}
+			}
+		}
+	}
+	if requireJSON {
+		ct := strings.TrimSpace(r.Header.Get("Content-Type"))
+		mediaType, _, err := mime.ParseMediaType(ct)
+		if err != nil || !strings.EqualFold(mediaType, "application/json") {
+			writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "仅接受 application/json 请求体"})
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) triggerAsyncSystemSample(forceRerun bool) {
+	s.smartMu.Lock()
+	if s.smartRunning {
+		if forceRerun {
+			s.smartNeedRerun = true
+		}
+		s.smartMu.Unlock()
+		return
+	}
+	s.smartMu.Unlock()
+
+	s.srvMu.Lock()
+	if s.closed {
+		s.srvMu.Unlock()
+		return
+	}
+	s.bgWG.Add(1)
+	s.srvMu.Unlock()
+	go func() {
+		defer s.bgWG.Done()
+		s.sampleSystemWithOpts(true, forceRerun)
+	}()
 }
 
 func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
@@ -401,13 +826,31 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 POST"})
 		return
 	}
+	if !checkSameOriginPost(w, r, false) {
+		return
+	}
 	s.mu.RLock()
 	tooSoon := !s.lastAt.IsZero() && time.Since(s.lastAt) < 3*time.Second
 	s.mu.RUnlock()
 	if !tooSoon {
-		s.scanOnce()
 		if !s.cfg.Demo {
-			go s.sampleSystem(true)
+			s.mu.RLock()
+			needSmartFirst := len(s.last) == 0 || (len(s.last) > 0 && s.last[0].Kind != "" && s.last[0].Kind != "emmc")
+			hadPrevScan := !s.lastAt.IsZero()
+			s.mu.RUnlock()
+			if needSmartFirst {
+				// sampleSystem(true) 实际执行 SMART 且已有历史扫描时会自动同步调用 scanOnce()；
+				// 若因 smartInFlight 被合并降级或首次尚无扫描，显式补跑 scanOnce() 保证不返回陈旧数据
+				didSMART := s.sampleSystem(true)
+				if !didSMART || !hadPrevScan {
+					s.scanOnce()
+				}
+			} else {
+				s.scanOnce()
+				s.triggerAsyncSystemSample(false)
+			}
+		} else {
+			s.scanOnce()
 		}
 	}
 	s.handleHealth(w, r)
@@ -444,6 +887,9 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 	window := 90 * 24 * time.Hour
 	if v := r.URL.Query().Get("days"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n > 3660 {
+				n = 3660
+			}
 			window = time.Duration(n) * 24 * time.Hour
 		}
 	}
@@ -462,6 +908,10 @@ type consentState struct {
 }
 
 func (s *Server) handleConsent(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 GET / POST"})
+		return
+	}
 	const consentVer = "1"
 	p := filepath.Join(s.cfg.DataDir, "consent.json")
 
@@ -469,17 +919,16 @@ func (s *Server) handleConsent(w http.ResponseWriter, r *http.Request) {
 	defer s.consentMu.Unlock()
 
 	if r.Method == http.MethodPost {
+		if !checkSameOriginPost(w, r, false) {
+			return
+		}
 		st := consentState{
 			Accepted:   true,
 			AcceptedAt: time.Now().Format(time.RFC3339),
 			Version:    consentVer,
 		}
-		if err := os.MkdirAll(s.cfg.DataDir, 0o755); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
 		b, _ := json.MarshalIndent(st, "", "  ")
-		if err := os.WriteFile(p, b, 0o644); err != nil {
+		if err := store.AtomicWriteFile(p, b, 0o644); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
@@ -543,6 +992,9 @@ func (s *Server) handleStatsDaily(w http.ResponseWriter, r *http.Request) {
 	days := 90
 	if v := r.URL.Query().Get("days"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n > 3660 {
+				n = 3660
+			}
 			days = n
 		}
 	}
@@ -559,6 +1011,9 @@ func (s *Server) handleStatsMonthly(w http.ResponseWriter, r *http.Request) {
 	months := 12
 	if v := r.URL.Query().Get("months"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n > 120 {
+				n = 120
+			}
 			months = n
 		}
 	}
@@ -571,9 +1026,9 @@ type recentEvent struct {
 	Time         time.Time `json:"time"`
 	Device       string    `json:"device"`
 	Level        string    `json:"level"`
-	LifeTimeTypA int       `json:"life_time_typ_a,omitempty"`
-	LifeTimeTypB int       `json:"life_time_typ_b,omitempty"`
-	PreEOLInfo   int       `json:"pre_eol_info,omitempty"`
+	LifeTimeTypA int       `json:"life_time_typ_a"`
+	LifeTimeTypB int       `json:"life_time_typ_b"`
+	PreEOLInfo   int       `json:"pre_eol_info"`
 	UsedPercent  *int      `json:"used_percent,omitempty"`
 }
 
@@ -582,6 +1037,9 @@ func (s *Server) handleEventsRecent(w http.ResponseWriter, r *http.Request) {
 	limit := 20
 	if v := r.URL.Query().Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n > 500 {
+				n = 500
+			}
 			limit = n
 		}
 	}
@@ -610,25 +1068,47 @@ func (s *Server) handleEventsRecent(w http.ResponseWriter, r *http.Request) {
 // handleSystem 返回实时主机系统负载、历史负载曲线、温湿度风扇传感器及物理磁盘 SMART 健康度。
 func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	s.markWebActivity()
+	showEst := s.showLifespanEstimate()
 	if s.cfg.Demo {
-		writeJSON(w, http.StatusOK, demoSystemSnapshot())
+		snap := demoSystemSnapshot()
+		snap.Disks = sanitizeDisksForLifespan(snap.Disks, showEst)
+		writeJSON(w, http.StatusOK, snap)
 		return
 	}
+	wantRefresh := r.URL.Query().Get("refresh") == "1"
 	s.sysMu.RLock()
 	hasSample := !s.sysLast.GeneratedAt.IsZero()
 	info := s.sysLast
+	if len(s.sysLast.Disks) > 0 {
+		info.Disks = make([]health.DiskSMART, len(s.sysLast.Disks))
+		copy(info.Disks, s.sysLast.Disks)
+	}
 	series := make([]health.SystemPoint, len(s.sysSeries))
 	copy(series, s.sysSeries)
 	s.sysMu.RUnlock()
 
-	if !hasSample {
+	doRefresh := !hasSample
+	if wantRefresh && hasSample {
+		s.smartMu.Lock()
+		if !s.smartRunning && (s.lastManualSMART.IsZero() || time.Since(s.lastManualSMART) >= 3*time.Second) {
+			s.lastManualSMART = time.Now()
+			doRefresh = true
+		}
+		s.smartMu.Unlock()
+	}
+	if doRefresh {
 		s.sampleSystem(true)
 		s.sysMu.RLock()
 		info = s.sysLast
+		if len(s.sysLast.Disks) > 0 {
+			info.Disks = make([]health.DiskSMART, len(s.sysLast.Disks))
+			copy(info.Disks, s.sysLast.Disks)
+		}
 		series = make([]health.SystemPoint, len(s.sysSeries))
 		copy(series, s.sysSeries)
 		s.sysMu.RUnlock()
 	}
+	info.Disks = sanitizeDisksForLifespan(info.Disks, showEst)
 	info.Series = series
 	writeJSON(w, http.StatusOK, info)
 }
@@ -668,124 +1148,216 @@ func (s *Server) probeOptions() health.ProbeOptions {
 		st = s.settings.Get()
 	}
 	return health.ProbeOptions{
-		RespectStandby: st.RespectStandby,
-		TempWarnHDD:    st.TempWarnHDD,
-		TempWarnNVMe:   st.TempWarnNVMe,
+		RespectStandby:    st.RespectStandby,
+		SkipUSBSmart:      st.SkipUSBSmart,
+		SmartExcludeDisks: st.SmartExcludeDisks,
+		TempWarnHDD:       st.TempWarnHDD,
+		TempWarnNVMe:      st.TempWarnNVMe,
 	}
 }
 
-func (s *Server) sampleSystem(withSMART bool) {
+func (s *Server) sampleSystem(withSMART bool) bool {
+	return s.sampleSystemWithOpts(withSMART, false)
+}
+
+func (s *Server) sampleSystemWithOpts(withSMART bool, forceRerun bool) bool {
 	if s.sysSampler == nil {
 		s.sysSampler = health.NewSampler()
 	}
-	opts := s.probeOptions()
-	info := s.sysSampler.SampleWithOptions(s.cfg.SysRoot, s.cfg.ProcRoot, withSMART, opts)
-
-	// 持久化每日磁盘 SMART 快照并附加 7 天增量 + 长期日均写入 + 寿命预估
-	today := info.GeneratedAt.Local().Format("2006-01-02")
-	for i := range info.Disks {
-		d := &info.Disks[i]
-		short := filepath.Base(d.Device)
-		if s.dailyIO != nil {
-			sum := s.dailyIO.Summary(short, 30, nil)
-			d.DailyWriteAvgBytes = sum.StableDailyBytes
-			d.TrackedDays = sum.TrackedDays
-		}
-		if d.Available && s.smartDaily != nil {
-			snap := store.DiskSmartDay{
-				Date:                  today,
-				Device:                d.Device,
-				Model:                 d.Model,
-				TempMaxC:              d.TempC,
-				PowerOnHours:          d.PowerOnHours,
-				UsedPercent:           d.UsedPercent,
-				AvailableSpare:        d.AvailableSpare,
-				TotalWrittenBytes:     d.TotalWrittenBytes,
-				ReallocatedSectorCt:   d.ReallocatedSectorCt,
-				PendingSectorCt:       d.PendingSectorCt,
-				UncorrectableSectorCt: d.UncorrectableSectorCt,
-				UDMACRCErrorCt:        d.UDMACRCErrorCt,
-				StartStopCount:        d.StartStopCount,
-				PowerCycleCount:       d.PowerCycleCount,
-				LoadCycleCount:        d.LoadCycleCount,
-			}
-			if withSMART {
-				_ = s.smartDaily.Record(snap)
-			}
-			delta := s.smartDaily.Delta(d.Device, snap, 7)
-			d.BaselineDays = delta.BaselineDays
-			d.ReallocatedDelta7d = delta.ReallocatedDelta
-			d.PendingDelta7d = delta.PendingDelta
-			d.UncorrectableDelta7d = delta.UncorrectableDelta
-			d.CRCDelta7d = delta.CRCDelta
-			d.LoadCycleDelta7d = delta.LoadCycleDelta
-			health.EnrichDiskAssessment(d, opts)
-		}
-	}
-
-	// 同步标注物理盘中的系统盘 / BayHub 桥接 eMMC 徽章，避免每 2 秒采样覆盖掉角色字段
-	s.mu.RLock()
-	var nativeHint []emmc.Device
-	for _, d := range s.last {
-		if d.Kind == "" || d.Kind == "emmc" {
-			nativeHint = append(nativeHint, d)
-		}
-	}
-	s.mu.RUnlock()
-	allMounts := iotop.ResolveAllMounts(s.cfg.ProcRoot)
-	_, roles := classifyAndBuildSystemDevices(nativeHint, info.Disks, allMounts)
-	applyRolesToDisks(info.Disks, roles)
-
-	s.sysMu.Lock()
-	s.sysLast = info
+	smartOwned := false
 	if withSMART {
-		s.lastSMARTAt = info.GeneratedAt
-	}
-	pt := health.SystemPoint{
-		Time:          info.GeneratedAt,
-		CPUPercent:    info.CPU.UsagePercent,
-		UserPercent:   info.CPU.UserPercent,
-		SystemPercent: info.CPU.SystemPercent,
-		IOWaitPercent: info.CPU.IOWaitPercent,
-		MemPercent:    info.Memory.UsagePercent,
-		RxBps:         info.Network.RxBytesPerSec,
-		TxBps:         info.Network.TxBytesPerSec,
-		Load1:         info.CPU.Load1,
-	}
-	const maxSysSeries = 120
-	if len(s.sysSeries) < maxSysSeries {
-		s.sysSeries = append(s.sysSeries, pt)
-	} else {
-		// 原地前移覆盖，彻底杜绝 Go 切片底层数组头部滞留增长
-		copy(s.sysSeries, s.sysSeries[1:])
-		s.sysSeries[maxSysSeries-1] = pt
-	}
-	s.sysMu.Unlock()
-
-	// 若当前处于桥接 eMMC 或 NVMe/SATA 系统盘模式，SMART 刷新完成后立即同步顶部驾驶舱数据
-	if withSMART && !s.cfg.Demo {
-		s.mu.RLock()
-		shouldSyncTop := !s.lastAt.IsZero() && (len(s.last) == 0 || (len(s.last) > 0 && s.last[0].Kind != "" && s.last[0].Kind != "emmc"))
-		s.mu.RUnlock()
-		if shouldSyncTop {
-			s.scanOnce()
+		s.smartMu.Lock()
+		if s.smartRunning {
+			// 若已有在途 SMART 扫描：配置变更触发的 forceRerun 登记补扫标记；普通并发刷新直接退出，避免放大 smartctl 与扭曲 sysSeries 采样间隔
+			if forceRerun {
+				s.smartNeedRerun = true
+			}
+			s.smartMu.Unlock()
+			return false
 		}
+		s.smartRunning = true
+		s.smartNeedRerun = false
+		smartOwned = true
+		s.smartMu.Unlock()
+		defer func() {
+			if smartOwned {
+				s.smartMu.Lock()
+				s.smartRunning = false
+				s.smartNeedRerun = false
+				s.smartMu.Unlock()
+			}
+		}()
 	}
+
+	parentCtx := s.ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+
+	for pass := 0; pass < 3; pass++ {
+		if parentCtx.Err() != nil {
+			return false
+		}
+		opts := s.probeOptions()
+		info := s.sysSampler.SampleWithContext(parentCtx, s.cfg.SysRoot, s.cfg.ProcRoot, withSMART, opts)
+		if parentCtx.Err() != nil {
+			return false
+		}
+
+		// 持久化每日磁盘 SMART 快照并附加 7 天增量 + 长期日均写入 + 寿命预估
+		today := info.GeneratedAt.Local().Format("2006-01-02")
+		for i := range info.Disks {
+			d := &info.Disks[i]
+			short := filepath.Base(d.Device)
+			if s.dailyIO != nil {
+				sum := s.dailyIO.Summary(short, 30, nil)
+				d.DailyWriteAvgBytes = sum.StableDailyBytes
+				d.TrackedDays = sum.TrackedDays
+			}
+			if d.Available && s.smartDaily != nil {
+				snap := store.DiskSmartDay{
+					Date:                  today,
+					Device:                d.Device,
+					DiskID:                diskFingerprint(d.Model, d.Serial),
+					Model:                 d.Model,
+					TempMaxC:              d.TempC,
+					PowerOnHours:          d.PowerOnHours,
+					UsedPercent:           d.UsedPercent,
+					AvailableSpare:        d.AvailableSpare,
+					TotalWrittenBytes:     d.TotalWrittenBytes,
+					ReallocatedSectorCt:   d.ReallocatedSectorCt,
+					PendingSectorCt:       d.PendingSectorCt,
+					UncorrectableSectorCt: d.UncorrectableSectorCt,
+					UDMACRCErrorCt:        d.UDMACRCErrorCt,
+					StartStopCount:        d.StartStopCount,
+					PowerCycleCount:       d.PowerCycleCount,
+					LoadCycleCount:        d.LoadCycleCount,
+					HasAttrData:           d.HasSMARTAttrs,
+				}
+				if withSMART {
+					_ = s.smartDaily.Record(snap)
+				}
+				delta := s.smartDaily.Delta(d.Device, snap, 7)
+				d.BaselineDays = delta.BaselineDays
+				d.ReallocatedDelta7d = delta.ReallocatedDelta
+				d.PendingDelta7d = delta.PendingDelta
+				d.UncorrectableDelta7d = delta.UncorrectableDelta
+				d.CRCDelta7d = delta.CRCDelta
+				d.LoadCycleDelta7d = delta.LoadCycleDelta
+				health.EnrichDiskAssessment(d, opts)
+			}
+		}
+
+		// 同步标注物理盘中的系统盘 / BayHub / Z425 桥接 eMMC 徽章：
+		// 非 SMART 周期复用最近一次含 ext4 扫描得到的角色表，避免每 2 秒把 Z425 / 无 pid:host 角色徽章擦空
+		var roles map[string]sysDiskRole
+		if withSMART {
+			s.mu.RLock()
+			var nativeHint []emmc.Device
+			for _, d := range s.last {
+				if d.Kind == "" || d.Kind == "emmc" {
+					nativeHint = append(nativeHint, d)
+				}
+			}
+			s.mu.RUnlock()
+			allMounts := iotop.ResolveAllMounts(s.cfg.ProcRoot)
+			ext4ByDisk := collectExt4ByDiskWithCache(s.cfg.SysRoot, "/dev", iotop.ResolveMounts(s.cfg.ProcRoot), allMounts, info.GeneratedAt, s.ext4Cache)
+			_, roles = classifyAndBuildSystemDevicesWithSettings(nativeHint, info.Disks, allMounts, ext4ByDisk, 1000, opts, s.showLifespanEstimate())
+		} else {
+			s.sysMu.RLock()
+			roles = s.lastRoles
+			s.sysMu.RUnlock()
+			if len(roles) == 0 {
+				s.mu.RLock()
+				var nativeHint []emmc.Device
+				for _, d := range s.last {
+					if d.Kind == "" || d.Kind == "emmc" {
+						nativeHint = append(nativeHint, d)
+					}
+				}
+				s.mu.RUnlock()
+				_, roles = classifyAndBuildSystemDevicesWithSettings(nativeHint, info.Disks, iotop.ResolveAllMounts(s.cfg.ProcRoot), nil, 1000, opts, s.showLifespanEstimate())
+			}
+		}
+		applyRolesToDisks(info.Disks, roles)
+
+		s.sysMu.Lock()
+		s.sysLast = info
+		if withSMART {
+			s.lastRoles = roles
+			s.lastSMARTAt = info.GeneratedAt
+		}
+		pt := health.SystemPoint{
+			Time:          info.GeneratedAt,
+			CPUPercent:    info.CPU.UsagePercent,
+			UserPercent:   info.CPU.UserPercent,
+			SystemPercent: info.CPU.SystemPercent,
+			IOWaitPercent: info.CPU.IOWaitPercent,
+			MemPercent:    info.Memory.UsagePercent,
+			RxBps:         info.Network.RxBytesPerSec,
+			TxBps:         info.Network.TxBytesPerSec,
+			Load1:         info.CPU.Load1,
+		}
+		const maxSysSeries = 120
+		if len(s.sysSeries) < maxSysSeries {
+			s.sysSeries = append(s.sysSeries, pt)
+		} else {
+			// 原地前移覆盖，彻底杜绝 Go 切片底层数组头部滞留增长
+			copy(s.sysSeries, s.sysSeries[1:])
+			s.sysSeries[maxSysSeries-1] = pt
+		}
+		s.sysMu.Unlock()
+
+		// 若当前处于桥接 eMMC 或 NVMe/SATA 系统盘模式，SMART 刷新完成后立即同步顶部驾驶舱数据
+		if withSMART && !s.cfg.Demo {
+			s.mu.RLock()
+			shouldSyncTop := !s.lastAt.IsZero() && (len(s.last) == 0 || (len(s.last) > 0 && s.last[0].Kind != "" && s.last[0].Kind != "emmc"))
+			s.mu.RUnlock()
+			if shouldSyncTop {
+				s.scanOnce()
+			}
+		}
+		if !withSMART {
+			return false
+		}
+		// 原子检查并释放 smartRunning，彻底消除 lost-wakeup 竞态，同时每次完成扫描都已提交最新快照不丢弃结果
+		s.smartMu.Lock()
+		if s.smartNeedRerun && pass < 2 && parentCtx.Err() == nil {
+			s.smartNeedRerun = false
+			s.smartMu.Unlock()
+			continue
+		}
+		s.smartRunning = false
+		s.smartNeedRerun = false
+		smartOwned = false
+		s.smartMu.Unlock()
+		return true
+	}
+	return withSMART
 }
 
 func (s *Server) sampleWritersAndRecord(inspectFiles bool) iotop.Snapshot {
+	s.writersSampleMu.Lock()
+	defer s.writersSampleMu.Unlock()
+	// 防止并发/错相调用在 <1s 内二次遍历 /proc/<pid>/io 导致 dt<=0.1s 速率归零闪烁
+	if prev := s.iotopSampler.Last(); !prev.GeneratedAt.IsZero() && time.Since(prev.GeneratedAt) < time.Second && (prev.HasInspectedFiles || !inspectFiles) {
+		return prev
+	}
 	snap, deltas := s.iotopSampler.SampleWithDeltas(s.cfg.ProcRoot, inspectFiles)
 	if s.writersDaily != nil && len(deltas) > 0 {
 		storeDeltas := make([]store.WriterDelta, 0, len(deltas))
 		for _, d := range deltas {
 			storeDeltas = append(storeDeltas, store.WriterDelta{
-				Key:        d.Key,
-				Name:       d.Name,
-				Container:  d.Container,
-				Category:   d.Category,
-				Command:    d.Command,
-				DeltaBytes: d.DeltaBytes,
-				BootTotal:  d.BootTotal,
+				Key:             d.Key,
+				Name:            d.Name,
+				Container:       d.Container,
+				Category:        d.Category,
+				Target:          d.Target,
+				Command:         d.Command,
+				ActiveFiles:     d.ActiveFiles,
+				HasFileEvidence: d.HasFileEvidence,
+				DeltaBytes:      d.DeltaBytes,
+				BootTotal:       d.BootTotal,
 			})
 		}
 		s.writersDaily.RecordDeltas(snap.GeneratedAt, storeDeltas)
@@ -830,6 +1402,9 @@ func (s *Server) writersLoop() {
 					continue
 				}
 			}
+			if prev := s.iotopSampler.Last(); !prev.GeneratedAt.IsZero() && prev.HasInspectedFiles && now.Sub(prev.GeneratedAt) < 2*time.Second {
+				continue
+			}
 			lastIdleTick = now
 			s.sampleWritersAndRecord(true)
 		}
@@ -861,7 +1436,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 		liveSnap = iotop.DemoSnapshot()
 	} else {
 		liveSnap = s.iotopSampler.Last()
-		if liveSnap.GeneratedAt.IsZero() || time.Since(liveSnap.GeneratedAt) > 10*time.Second {
+		if liveSnap.GeneratedAt.IsZero() || !liveSnap.HasInspectedFiles || time.Since(liveSnap.GeneratedAt) > 10*time.Second {
 			liveSnap = s.sampleWritersAndRecord(true)
 		}
 	}
@@ -881,6 +1456,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 		if prev, ok := liveByKey[k]; ok {
 			prev.WriteBytesPerSec += wp.WriteBytesPerSec
 			prev.TotalWriteBytes += wp.TotalWriteBytes
+			prev.Target = store.MergeWriterTarget(prev.Target, wp.Target)
 			if len(prev.ActiveFiles) == 0 && len(wp.ActiveFiles) > 0 {
 				prev.ActiveFiles = wp.ActiveFiles
 			}
@@ -893,6 +1469,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 		bt.Name = wp.Name
 		bt.Container = wp.Container
 		bt.Category = wp.Category
+		bt.Target = store.MergeWriterTarget(bt.Target, wp.Target)
 		bt.Command = wp.Command
 		bt.WrittenBytes += wp.TotalWriteBytes
 		liveBootTotals[k] = bt
@@ -902,23 +1479,65 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 	var periodLabel string
 	var trackedDays int
 	if s.writersDaily != nil {
-		entries, periodLabel, trackedDays = s.writersDaily.Top(period, time.Now(), liveBootTotals, 10)
+		// 扩大全局抓取上限至 64 条（而非 24 条），防止前端按「系统盘 / 用户硬盘」分桶过滤后尾部条目因其他进程进出 Top 24 而反复跳动
+		entries, periodLabel, trackedDays = s.writersDaily.Top(period, time.Now(), liveBootTotals, 64)
 	}
 
 	writers := make([]iotop.WriterProc, 0, len(entries))
 	for _, e := range entries {
+		files := e.ActiveFiles
+		target := e.Target
+		hasEv := len(files) > 0
+		if !s.cfg.Demo && s.iotopSampler != nil {
+			if cTarget, cFiles, cEv := s.iotopSampler.CachedWriterMeta(e.Key); cTarget != "" || len(cFiles) > 0 {
+				if len(cFiles) > 0 {
+					files = cFiles
+				}
+				if strings.HasPrefix(strings.ToLower(e.Name), "jbd2/") && cTarget != "" && cTarget != "other" {
+					target = cTarget
+					hasEv = cEv
+				} else if cEv && cTarget != "" && cTarget != "other" {
+					if hasEv {
+						target = store.MergeWriterTarget(target, cTarget)
+					} else {
+						target = cTarget
+					}
+					hasEv = true
+				} else if !hasEv {
+					target = store.MergeWriterTarget(target, cTarget)
+				}
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(e.Name), "jbd2/") {
+			if mt, _ := iotop.ClassifyWriterTargetDetailed(e.Name, e.Command, e.Container, files, liveSnap.AllMounts); mt != "" && mt != "other" {
+				target = mt
+			}
+		} else if target == "" || target == "other" {
+			target, _ = iotop.ClassifyWriterTargetDetailed(e.Name, e.Command, e.Container, files, liveSnap.AllMounts)
+		}
 		wp := iotop.WriterProc{
 			Name:             e.Name,
 			Command:          e.Command,
 			Container:        e.Container,
 			Category:         e.Category,
+			Target:           target,
 			PeriodWriteBytes: e.PeriodBytes,
 			TotalWriteBytes:  e.AllTimeBytes,
+			ActiveFiles:      files,
 		}
 		if live, ok := liveByKey[e.Key]; ok {
 			wp.PID = live.PID
 			wp.WriteBytesPerSec = math.Round(live.WriteBytesPerSec*10) / 10
-			wp.ActiveFiles = live.ActiveFiles
+			if len(live.ActiveFiles) > 0 {
+				wp.ActiveFiles = live.ActiveFiles
+			}
+			if !strings.HasPrefix(strings.ToLower(e.Name), "jbd2/") {
+				if len(live.ActiveFiles) > 0 && !hasEv && live.Target != "" && live.Target != "other" {
+					wp.Target = live.Target
+				} else {
+					wp.Target = store.MergeWriterTarget(wp.Target, live.Target)
+				}
+			}
 		}
 		writers = append(writers, wp)
 	}
@@ -930,6 +1549,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 		PeriodLabel: periodLabel,
 		TrackedDays: trackedDays,
 		Mounts:      liveSnap.Mounts,
+		AllMounts:   liveSnap.AllMounts,
 		Writers:     writers,
 	}
 	if !resp.Available {
@@ -942,25 +1562,62 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	s.markWebActivity()
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 GET / POST"})
+		return
+	}
 	if s.settings == nil {
 		writeJSON(w, http.StatusOK, store.DefaultSettings())
 		return
 	}
 	if r.Method == http.MethodPost {
-		prev := s.settings.Get()
-		req := prev
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "配置格式无效：" + err.Error()})
+		if !checkSameOriginPost(w, r, true) {
 			return
 		}
-		saved, err := s.settings.Save(req)
+		// 先在锁外完整读完有界网络请求体，严禁持有 SettingsStore 写锁等待客户端网络 I/O 导致全服卡死
+		rawBody, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if readErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取配置请求失败：" + readErr.Error()})
+			return
+		}
+		var decodeErr error
+		prev, saved, err := s.settings.Update(func(cur store.Settings) (store.Settings, error) {
+			req := cur
+			if err := json.Unmarshal(rawBody, &req); err != nil {
+				decodeErr = err
+				return cur, err
+			}
+			return req, nil
+		})
+		if decodeErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "配置格式无效：" + decodeErr.Error()})
+			return
+		}
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存配置失败：" + err.Error()})
 			return
 		}
-		s.applyStorageSettings(saved, saved.RetentionDays < prev.RetentionDays)
+		s.settingsApplyMu.Lock()
+		curLatest := s.settings.Get()
+		shouldPrune := s.appliedRetain > 0 && curLatest.RetentionDays < s.appliedRetain
+		s.applyStorageSettings(curLatest, shouldPrune)
+		s.appliedRetain = curLatest.RetentionDays
+		s.settingsApplyMu.Unlock()
 		if !s.cfg.Demo {
-			go s.sampleSystem(true)
+			smartOptsChanged := saved.RespectStandby != prev.RespectStandby ||
+				saved.SkipUSBSmart != prev.SkipUSBSmart ||
+				!slices.Equal(saved.SmartExcludeDisks, prev.SmartExcludeDisks) ||
+				saved.TempWarnHDD != prev.TempWarnHDD ||
+				saved.TempWarnNVMe != prev.TempWarnNVMe
+			if smartOptsChanged {
+				if s.sysSampler != nil && (saved.RespectStandby != prev.RespectStandby || saved.SkipUSBSmart != prev.SkipUSBSmart || !slices.Equal(saved.SmartExcludeDisks, prev.SmartExcludeDisks)) {
+					s.sysSampler.ResetSMARTBreaker()
+				}
+				s.triggerAsyncSystemSample(true)
+			}
+			if saved.EnduranceFactor != prev.EnduranceFactor || saved.ShowLifespanEstimate != prev.ShowLifespanEstimate {
+				s.scanOnce()
+			}
 		}
 		writeJSON(w, http.StatusOK, saved)
 		return
@@ -1034,6 +1691,9 @@ func (s *Server) handleMaintenancePrune(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 POST"})
 		return
 	}
+	if !checkSameOriginPost(w, r, false) {
+		return
+	}
 	s.pruneAll()
 	runtime.GC()
 	writeJSON(w, http.StatusOK, s.collectRuntimeStats())
@@ -1102,9 +1762,10 @@ func (s *Server) seedDemoDailyIO() {
 			s.dailyIO.SeedDay(dev, d, uint64(gb*1e9), secs)
 		}
 	}
-	// 为 eMMC 与 4 块演示物理盘全部写入近 180 天记录，方便在前端切换 30/90/180/365 天与不同硬盘验证
+	// 为 3 台典型演示系统盘与物理盘全部写入近 180 天记录，方便在前端切换验证
 	seedDev("mmcblk0（演示数据）", 180, 1.85, map[int]float64{8: 6.9, 44: 5.8, 112: 7.4})
-	seedDev("mmcblk1（演示数据）", 180, 6.2, map[int]float64{5: 18.4, 52: 19.6})
+	seedDev("mmcblk1（演示·超标称）", 180, 6.2, map[int]float64{5: 18.4, 52: 19.6})
+	seedDev("sda（演示·Z425桥接）", 180, 31.2, map[int]float64{4: 58.6, 39: 64.2})
 	seedDev("nvme0n1", 180, 36.0, map[int]float64{12: 118.0, 68: 142.0})
 	seedDev("sda", 180, 42.0, map[int]float64{6: 165.0, 81: 210.0})
 	seedDev("sdb", 180, 18.0, map[int]float64{15: 62.0})
@@ -1130,7 +1791,7 @@ func demoSystemSnapshot() health.SystemInfo {
 		if sys < 1.5 {
 			sys = 1.5
 		}
-		totalCPU := math.Min(96, user+sys+ioW)
+		totalCPU := math.Min(96, user+sys)
 		mem := 44.2 + 1.8*math.Sin(phase*0.45) + 0.6*math.Cos(phase*1.9)
 		rx := 2.6*1024*1024 + 1.4*1024*1024*math.Sin(phase*1.1+0.4)
 		tx := 7.8*1024*1024 + 3.2*1024*1024*math.Cos(phase*0.85)
@@ -1178,13 +1839,23 @@ func demoSystemSnapshot() health.SystemInfo {
 			base.Network.Interfaces[0].TxBps = last.TxBps
 		}
 
-		// 让物理硬盘实时读写也在演示中轻微波动
+		// 让物理硬盘实时读写、温区与风扇转速也在演示中轻微波动
 		phaseNow := float64(now.Unix()) / 9.0
 		for i := range base.Disks {
 			mult := 0.82 + 0.28*math.Sin(phaseNow+float64(i)*1.3)
 			base.Disks[i].ReadBytesPerSec = math.Round(base.Disks[i].ReadBytesPerSec * mult)
 			base.Disks[i].WriteBytesPerSec = math.Round(base.Disks[i].WriteBytesPerSec * (0.85 + 0.25*math.Cos(phaseNow+float64(i))))
 			base.Disks[i].IOPS = math.Round(base.Disks[i].IOPS*mult*10) / 10
+		}
+		for i := range base.Thermal.Zones {
+			delta := 0.5 * math.Sin(phaseNow*0.6+float64(i)*1.1)
+			base.Thermal.Zones[i].TempC = math.Round((base.Thermal.Zones[i].TempC+delta)*10) / 10
+		}
+		for i := range base.Thermal.Fans {
+			delta := int64(math.Round(28 * math.Sin(phaseNow*0.5+float64(i)*1.6)))
+			if base.Thermal.Fans[i].RPM+delta > 300 {
+				base.Thermal.Fans[i].RPM += delta
+			}
 		}
 	}
 	base.Series = series
@@ -1212,11 +1883,11 @@ func (s *Server) seedDemoHistory() {
 			preEOL := 1
 			switch {
 			case worst >= 11:
-				lvl = "crit"
-				preEOL = 2
+				lvl = "warn"
+				preEOL = 1
 			case worst >= 9:
 				lvl = "warn"
-				preEOL = 2
+				preEOL = 1
 			case worst == 0:
 				lvl = "unknown"
 			}
@@ -1228,11 +1899,19 @@ func (s *Server) seedDemoHistory() {
 		func(idx int) int { return 2 + idx/55 },
 		func(idx int) int { return 2 + idx/40 },
 	)
-	// mmcblk1：近 90 天 A 升至 9 档、B 加速升至 11 档（超出上限）。
-	seed("mmcblk1（演示数据）", 90,
-		func(idx int) int { return 2 + idx*7/89 },
-		func(idx int) int { return 3 + idx*8/89 },
+	// mmcblk1：近 90 天升至 11 档（超出标称但 EOL 仍 0x01 正常）。
+	seed("mmcblk1（演示·超标称）", 90,
+		func(idx int) int { return 7 + idx*4/89 },
+		func(idx int) int { return 8 + idx*3/89 },
 	)
+	// sda（Z425 桥接 ext4 估算）：近 90 天百分比由 38% 平缓增至 46%
+	if len(s.hist.Recent("sda（演示·Z425桥接）", 100000*time.Hour)) == 0 {
+		for idx := 0; idx < 90; idx++ {
+			t := now.AddDate(0, 0, -(89 - idx))
+			u := 38 + idx*8/89
+			_ = s.hist.Append(store.Sample{Time: t, Device: "sda（演示·Z425桥接）", LifeTimeTypA: -1, LifeTimeTypB: -1, PreEOLInfo: -1, UsedPercent: &u, Level: "ok"})
+		}
+	}
 }
 
 // ---------- 实时写入统计（/proc/diskstats） ----------
@@ -1405,6 +2084,7 @@ type diskIODevice struct {
 	Confidence          string        `json:"confidence,omitempty"`
 	ConfidenceLabel     string        `json:"confidence_label,omitempty"`
 	BasisLabel          string        `json:"basis_label,omitempty"`
+	SpikeFilteredDays   int           `json:"spike_filtered_days,omitempty"`
 	CalibratedTierBytes float64       `json:"calibrated_tier_bytes,omitempty"`
 	CalibratedNote      string        `json:"calibrated_note,omitempty"`
 	Series              []diskIOPoint `json:"series"`
@@ -1444,10 +2124,20 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.RUnlock()
 
-	s.ioMu.Lock()
-	defer s.ioMu.Unlock()
+	// 仅在拷贝内存序列与累计窗口期间短暂持锁，随即释放 s.ioMu，避免慢客户端或 dailyIO 汇总阻塞 2s diskIOLoop
+	type rawSnapshot struct {
+		name       string
+		main       string
+		kind       string
+		lastBps    float64
+		lastIops   float64
+		series     []diskIOPoint
+		deltaBytes uint64
+		winSec     float64
+	}
+	var snaps []rawSnapshot
 
-	devices := make([]diskIODevice, 0)
+	s.ioMu.Lock()
 	for _, main := range mainDevices {
 		parts := make([]string, 0)
 		for name := range s.ioSeries {
@@ -1468,7 +2158,6 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 			if name == main {
 				kind = "disk"
 			}
-
 			var lastBps, lastIops float64
 			series := make([]diskIOPoint, 0)
 			if pts := s.ioSeries[name]; len(pts) > 0 {
@@ -1482,61 +2171,80 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 					series = append(series, diskIOPoint{Time: p.Time, Bps: p.Bps, Iops: p.Iops})
 				}
 			}
-
 			var deltaBytes uint64
 			var winSec float64
 			if cum := s.ioCum[name]; len(cum) >= 2 {
 				deltaBytes = diffUint64(cum[len(cum)-1].Bytes, cum[0].Bytes)
 				winSec = cum[len(cum)-1].Time.Sub(cum[0].Time).Seconds()
 			}
+			snaps = append(snaps, rawSnapshot{
+				name: name, main: main, kind: kind,
+				lastBps: lastBps, lastIops: lastIops, series: series,
+				deltaBytes: deltaBytes, winSec: winSec,
+			})
+		}
+	}
+	s.ioMu.Unlock()
 
-			dev := diskIODevice{
-				Device: name, Label: labelFor(name, main), Kind: kind, MountPoint: mounts[name],
-				WriteBps: lastBps, IOPS: lastIops,
-				Write24hMiB: float64(deltaBytes) / (1024 * 1024), SampleWindowSeconds: winSec, Series: series,
-			}
-			if kind == "disk" {
-				var sum store.DailyIOSummary
-				if s.dailyIO != nil {
-					sum = s.dailyIO.Summary(main, 30, s.hist, capacity[main])
-					dev.StableDailyBytes = sum.StableDailyBytes
-					dev.AvgDailyBytes7d = sum.AvgDailyBytes7d
-					dev.AvgDailyBytes30d = sum.AvgDailyBytes30d
-					dev.TodayWrittenBytes = sum.TodayWrittenBytes
-					dev.TrackedDays = sum.TrackedDays
-					dev.TrackedSeconds = sum.TrackedSeconds
-					dev.Confidence = sum.Confidence
-					dev.ConfidenceLabel = sum.ConfidenceLabel
-					dev.BasisLabel = sum.BasisLabel
-					dev.CalibratedTierBytes = sum.CalibratedTierBytes
-					dev.CalibratedNote = sum.CalibratedNote
-					// 容器刚升级重启时，若持久化当日写入量大于刚重开的内存窗口，接续当日累计不回零
-					if sum.TodayWrittenBytes > deltaBytes {
-						deltaBytes = sum.TodayWrittenBytes
-						dev.Write24hMiB = float64(deltaBytes) / (1024 * 1024)
-					}
-					if float64(sum.TodayTrackedSeconds) > winSec {
-						winSec = float64(sum.TodayTrackedSeconds)
-						dev.SampleWindowSeconds = winSec
-					}
+	devices := make([]diskIODevice, 0, len(snaps))
+	for _, sn := range snaps {
+		deltaBytes := sn.deltaBytes
+		winSec := sn.winSec
+		dev := diskIODevice{
+			Device: sn.name, Label: labelFor(sn.name, sn.main), Kind: sn.kind, MountPoint: mounts[sn.name],
+			WriteBps: sn.lastBps, IOPS: sn.lastIops,
+			Write24hMiB: float64(deltaBytes) / (1024 * 1024), SampleWindowSeconds: winSec, Series: sn.series,
+		}
+		if sn.kind == "disk" {
+			var sum store.DailyIOSummary
+			if s.dailyIO != nil {
+				sum = s.dailyIO.Summary(sn.main, 30, s.hist, capacity[sn.main])
+				dev.StableDailyBytes = sum.StableDailyBytes
+				dev.AvgDailyBytes7d = sum.AvgDailyBytes7d
+				dev.AvgDailyBytes30d = sum.AvgDailyBytes30d
+				dev.TodayWrittenBytes = sum.TodayWrittenBytes
+				dev.TrackedDays = sum.TrackedDays
+				dev.TrackedSeconds = sum.TrackedSeconds
+				dev.Confidence = sum.Confidence
+				dev.ConfidenceLabel = sum.ConfidenceLabel
+				dev.BasisLabel = sum.BasisLabel
+				dev.SpikeFilteredDays = sum.SpikeFilteredDays
+				dev.CalibratedTierBytes = sum.CalibratedTierBytes
+				dev.CalibratedNote = sum.CalibratedNote
+				// 容器刚升级重启时，若持久化当日累计覆盖时长大于内存窗口且累计字节不小于内存增量，成对切换以防字节与时长错配
+				if sum.TodayWrittenBytes >= deltaBytes && float64(sum.TodayTrackedSeconds) > winSec {
+					deltaBytes = sum.TodayWrittenBytes
+					winSec = float64(sum.TodayTrackedSeconds)
+					dev.Write24hMiB = float64(deltaBytes) / (1024 * 1024)
+					dev.SampleWindowSeconds = winSec
 				}
-				if capVal := capacity[main]; capVal > 0 {
-					var dailyForDWPD float64
-					if winSec >= 20*3600 {
-						dailyForDWPD = float64(deltaBytes)
-					} else if sum.StableDailyBytes > 0 {
-						dailyForDWPD = sum.StableDailyBytes
-						dev.DWPDExtrapolated = true
-					} else if winSec >= 2 && deltaBytes > 0 {
-						dailyForDWPD = float64(deltaBytes) * (86400.0 / winSec)
-						dev.DWPDExtrapolated = true
+			}
+			if capVal := capacity[sn.main]; capVal > 0 {
+				var dailyForDWPD float64
+				hasDWPD := false
+				if winSec >= 20*3600 {
+					dailyForDWPD = float64(deltaBytes)
+					if winSec < 86400 {
+						// 20h~24h 平滑归一化到 24h，消除跨过 20h 瞬间的阶跃跌落
+						dailyForDWPD = dailyForDWPD * (86400.0 / winSec)
 					}
+					hasDWPD = true
+				} else if sum.StableDailyBytes > 0 || sum.Confidence == "high" || sum.Confidence == "medium" {
+					dailyForDWPD = sum.StableDailyBytes
+					dev.DWPDExtrapolated = true
+					hasDWPD = true
+				} else if winSec >= 60 {
+					dailyForDWPD = float64(deltaBytes) * (86400.0 / winSec)
+					dev.DWPDExtrapolated = true
+					hasDWPD = true
+				}
+				if hasDWPD {
 					dwpd := dailyForDWPD / float64(capVal)
 					dev.DWPD24h = &dwpd
 				}
 			}
-			devices = append(devices, dev)
 		}
+		devices = append(devices, dev)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"generated_at": time.Now(), "devices": devices})
@@ -1590,6 +2298,7 @@ func (s *Server) demoDiskIO() map[string]any {
 			d.Confidence = sum.Confidence
 			d.ConfidenceLabel = sum.ConfidenceLabel
 			d.BasisLabel = sum.BasisLabel
+			d.SpikeFilteredDays = sum.SpikeFilteredDays
 			d.CalibratedTierBytes = sum.CalibratedTierBytes
 			d.CalibratedNote = sum.CalibratedNote
 		}
@@ -1604,10 +2313,14 @@ func (s *Server) demoDiskIO() map[string]any {
 		mk("mmcblk0p4（演示数据）", "分区 mmcblk0p4（演示数据）", "partition", 9400, 1.2, 4100, 2.1, 610.0, 32*1e9, false),
 		mk("mmcblk0p5（演示数据）", "分区 mmcblk0p5（演示数据）", "partition", 13300, 1.0, 4800, 3.4, 1044.0, 32*1e9, false),
 		mk("mmcblk0p6（演示数据）", "分区 mmcblk0p6（演示数据）", "partition", 0, 0.0, 0, 4.0, 0.0, 32*1e9, false),
-		mk("mmcblk1（演示数据）", "整盘 mmcblk1（演示数据）", "disk", 680000, 28.4, 240000, 0.5, 6144.0, 16*1e9, true),
-		mk("mmcblk1p1（演示数据）", "分区 mmcblk1p1（演示数据）", "partition", 180000, 7.2, 65000, 1.7, 1520.0, 16*1e9, false),
-		mk("mmcblk1p2（演示数据）", "分区 mmcblk1p2（演示数据）", "partition", 420000, 18.0, 155000, 2.9, 3920.0, 16*1e9, false),
-		mk("mmcblk1p3（演示数据）", "分区 mmcblk1p3（演示数据）", "partition", 80000, 3.2, 32000, 4.1, 704.0, 16*1e9, false),
+		mk("mmcblk1（演示·超标称）", "整盘 mmcblk1（演示·超标称）", "disk", 88000, 6.4, 24000, 0.5, 4260.0, 32*1e9, true),
+		mk("mmcblk1p3（演示数据）", "分区 mmcblk1p3（演示数据）", "partition", 4200, 0.6, 1400, 1.7, 220.0, 32*1e9, false),
+		mk("mmcblk1p4（演示数据）", "分区 mmcblk1p4（演示数据）", "partition", 52000, 3.6, 15000, 2.9, 2860.0, 32*1e9, false),
+		mk("mmcblk1p5（演示数据）", "分区 mmcblk1p5（演示数据）", "partition", 31800, 2.2, 8000, 4.1, 1180.0, 32*1e9, false),
+		mk("sda（演示·Z425桥接）", "整盘 sda（演示·Z425桥接）", "disk", 360000, 14.2, 82000, 0.3, 31900.0, 32*1e9, true),
+		mk("sda5（演示数据）", "分区 sda5（演示数据）", "partition", 6400, 0.8, 2200, 1.1, 410.0, 32*1e9, false),
+		mk("sda6（演示数据）", "分区 sda6（演示数据）", "partition", 286000, 9.6, 62000, 2.2, 28900.0, 32*1e9, false),
+		mk("sda7（演示数据）", "分区 sda7（演示数据）", "partition", 67600, 3.8, 18000, 3.3, 2590.0, 32*1e9, false),
 	}
 	return map[string]any{"generated_at": now, "devices": devices}
 }

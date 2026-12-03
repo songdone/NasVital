@@ -1,10 +1,12 @@
 package server
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -193,19 +195,41 @@ func TestZ423BayHubDualEMMCFullFlow(t *testing.T) {
 	if d0.TotalWrittenBytes != 37168002*512000 || d0.PowerOnHours != 16752 || d0.TempC != 35 || d0.ManufacturerName != "Samsung" {
 		t.Fatalf("unexpected primary SMART fields: written=%d hours=%d temp=%.1f mfr=%q", d0.TotalWrittenBytes, d0.PowerOnHours, d0.TempC, d0.ManufacturerName)
 	}
-	if d0.EstTotalTBW == nil || *d0.EstTotalTBW < 370 || *d0.EstTotalTBW > 390 {
-		t.Fatalf("expected ~380.6 TBW estimate for Z423, got %v", d0.EstTotalTBW)
+	// 默认关闭剩余寿命年限估算时，/api/health 严禁泄露 EstTotalTBW / EstRemainDays
+	if d0.EstTotalTBW != nil || d0.EstRemainDays != nil {
+		t.Fatalf("expected EstTotalTBW/EstRemainDays omitted when ShowLifespanEstimate=false, got tbw=%v remain=%v", d0.EstTotalTBW, d0.EstRemainDays)
 	}
-	if d0.EstRemainDays == nil || *d0.EstRemainDays < 12000 {
-		t.Fatalf("expected >12000 remaining days (~36 years), got %v", d0.EstRemainDays)
+	// 开启 ShowLifespanEstimate 后再验证 ~380.6 TBW 与 >12000 天推算
+	stOn := s.settings.Get()
+	stOn.ShowLifespanEstimate = true
+	_, _ = s.settings.Save(stOn)
+	s.scanOnce()
+	hRec2 := httptest.NewRecorder()
+	s.handleHealth(hRec2, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	var hResp2 healthResponse
+	if err := json.Unmarshal(hRec2.Body.Bytes(), &hResp2); err != nil {
+		t.Fatalf("decode health with lifespan on: %v", err)
+	}
+	d0On := hResp2.Devices[0]
+	if d0On.EstTotalTBW == nil || *d0On.EstTotalTBW < 370 || *d0On.EstTotalTBW > 390 {
+		t.Fatalf("expected ~380.6 TBW estimate for Z423, got %v", d0On.EstTotalTBW)
+	}
+	if d0On.EstRemainDays == nil || *d0On.EstRemainDays < 12000 {
+		t.Fatalf("expected >12000 remaining days (~36 years), got %v", d0On.EstRemainDays)
+	}
+	stOn.ShowLifespanEstimate = false
+	_, _ = s.settings.Save(stOn)
+	s.scanOnce()
+	if d0.FlashRef == nil || d0.FlashRef.NANDType != "MLC" {
+		t.Fatalf("expected BayHub BJTD4R FlashRef MLC, got %+v", d0.FlashRef)
 	}
 
 	// 2. 验证 /api/diskio 能采集 nvme0n1 及其 5 个分区与极空间挂载路径（含 /zspace/applications/logs）
 	s.sampleDiskIO()
 	s.ioMu.Lock()
-	s.ioLastAt = time.Now().Add(-5 * time.Second)
-	s.ioCum["nvme0n1"][0].Time = time.Now().Add(-5 * time.Second)
-	s.ioCum["nvme0n1p5"][0].Time = time.Now().Add(-5 * time.Second)
+	s.ioLastAt = time.Now().Add(-65 * time.Second)
+	s.ioCum["nvme0n1"][0].Time = time.Now().Add(-65 * time.Second)
+	s.ioCum["nvme0n1p5"][0].Time = time.Now().Add(-65 * time.Second)
 	s.ioMu.Unlock()
 	setDiskstats(208192, 106144) // +4 MiB on main, +3 MiB on logs partition
 	s.sampleDiskIO()
@@ -305,7 +329,7 @@ func TestGenericSATASystemDiskFallback(t *testing.T) {
 		"sdb1": {"/vol1"},
 	}
 
-	top, roles := classifyAndBuildSystemDevices(nil, disks, mounts)
+	top, roles := classifyAndBuildSystemDevices(nil, disks, mounts, nil)
 	if len(top) != 1 || top[0].Name != "sda" || top[0].Kind != "sata_sys" || top[0].Role != "系统盘" || top[0].Health.UsedPercent != 14 {
 		t.Fatalf("unexpected generic SATA system disk fallback: %+v", top)
 	}
@@ -315,7 +339,7 @@ func TestGenericSATASystemDiskFallback(t *testing.T) {
 
 	// 若机器本身有原生 mmcblk0，则原生 eMMC 保持绝对优先
 	native := []emmc.Device{{Name: "mmcblk0", Kind: "emmc", Health: emmc.Health{Level: "ok"}}}
-	topNative, _ := classifyAndBuildSystemDevices(native, disks, mounts)
+	topNative, _ := classifyAndBuildSystemDevices(native, disks, mounts, nil)
 	if len(topNative) != 1 || topNative[0].Name != "mmcblk0" {
 		t.Fatalf("native eMMC must keep top priority, got %+v", topNative)
 	}
@@ -335,11 +359,311 @@ func TestZ423BayHubWithoutPrivilegedDegradesGracefully(t *testing.T) {
 		},
 	}
 	mounts := map[string][]string{"nvme0n1p3": {"/"}}
-	top, roles := classifyAndBuildSystemDevices(nil, disks, mounts)
+	top, roles := classifyAndBuildSystemDevices(nil, disks, mounts, nil)
 	if len(top) != 1 || top[0].Kind != "emmc_nvme_bridge" || top[0].SMARTAvailable || top[0].Health.Level != "unknown" {
 		t.Fatalf("expected graceful non-privileged BayHub detection, got %+v", top)
 	}
 	if !roles["nvme0n1"].IsBridgedEMMC {
 		t.Fatalf("expected bridged eMMC role even without privileged, got %+v", roles)
+	}
+}
+
+// TestCalmJEDECGrading 验证 v0.3.3 科学冷静分级：0x0B + EOL 0x01 报 warn「超出标称寿命」而非血红高危；仅 EOL 0x03 触发 crit。
+func TestCalmJEDECGrading(t *testing.T) {
+	overNormalEOL := emmc.Device{Name: "mmcblk0", Kind: "emmc", LifeTimeTypA: 11, LifeTimeTypB: 11, PreEOLInfo: 1}
+	h1 := emmc.Interpret(&overNormalEOL)
+	if h1.Level != "warn" || !strings.Contains(h1.LevelLabel, "超出标称") {
+		t.Fatalf("expected calm warn for 0x0B + EOL 0x01, got %+v", h1)
+	}
+
+	urgentEOL := emmc.Device{Name: "mmcblk0", Kind: "emmc", LifeTimeTypA: 11, LifeTimeTypB: 11, PreEOLInfo: 3}
+	h2 := emmc.Interpret(&urgentEOL)
+	if h2.Level != "crit" || !strings.Contains(h2.LevelLabel, "高危") {
+		t.Fatalf("expected crit for EOL 0x03, got %+v", h2)
+	}
+}
+
+// TestExt4SuperblockAndZ425BridgedEMMC 验证 ext4 超级块解析（s_mkfs_time + lifetime_write_kbytes）
+// 以及极空间 Z425 旗舰版（/dev/sda USB/SATA 桥接 32GB eMMC、无 SMART、含无 pid:host 兜底）全链路估算。
+func TestExt4SuperblockAndZ425BridgedEMMC(t *testing.T) {
+	now := time.Now()
+	created := now.AddDate(0, 0, -449)
+
+	// 1. 构造合法的 ext4 超级块并写入临时块设备镜像
+	sb := make([]byte, 512)
+	binary.LittleEndian.PutUint16(sb[ext4MagicOffset:ext4MagicOffset+2], ext4MagicValue)
+	binary.LittleEndian.PutUint32(sb[ext4MkfsTimeOffset:ext4MkfsTimeOffset+4], uint32(created.Unix()))
+	binary.LittleEndian.PutUint64(sb[ext4KBytesWrOffset:ext4KBytesWrOffset+8], 14_000_000_000)
+
+	gotCreated, gotKB, ok := parseExt4SuperblockBytes(sb, now)
+	if !ok || gotKB != 14_000_000_000 || gotCreated.Unix() != created.Unix() {
+		t.Fatalf("parseExt4SuperblockBytes failed: ok=%v kb=%d created=%v", ok, gotKB, gotCreated)
+	}
+
+	sysRoot := t.TempDir()
+	devRoot := t.TempDir()
+	writeTestFile(t, filepath.Join(sysRoot, "fs/ext4/sda6/lifetime_write_kbytes"), "13671875000\n") // ~14.0 TB
+	writeTestFile(t, filepath.Join(sysRoot, "fs/ext4/sda7/lifetime_write_kbytes"), "741210937\n")   // ~759 GB
+	writeTestFile(t, filepath.Join(sysRoot, "fs/ext4/sda5/lifetime_write_kbytes"), "48828125\n")    // ~50 GB
+
+	// 写入真实偏移 1024 的假设备文件供 s_mkfs_time 读取
+	img := make([]byte, 2048)
+	copy(img[1024:1536], sb)
+	if err := os.WriteFile(filepath.Join(devRoot, "sda6"), img, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mounts := map[string]string{
+		"sda5": "/overlay",
+		"sda6": "/zspace",
+		"sda7": "/zspace/applications/logs",
+	}
+	ext4Map := collectExt4ByDisk(sysRoot, devRoot, mounts, now)
+	parts := ext4Map["sda"]
+	if len(parts) != 3 || parts[0].Device != "sda6" || parts[0].MountPoint != "/zspace" || parts[0].SharePercent < 94.0 {
+		t.Fatalf("unexpected ext4 partition summary: %+v", parts)
+	}
+	if parts[0].AgeDays < 448 || parts[0].AgeDays > 450 {
+		t.Fatalf("expected ~449 age days from superblock, got %.1f", parts[0].AgeDays)
+	}
+
+	// 2. Z425 /dev/sda（无 SMART 透传）在有 mountinfo 与无 pid:host（allMounts=nil）两种场景下均应被识别为 emmc_sata_bridge
+	z425Disks := []health.DiskSMART{
+		{
+			Device:        "/dev/sda",
+			Model:         "Generic MassStorageClass",
+			Kind:          "SATA SSD",
+			CapacityBytes: 31268536320,
+			Available:     false,
+			HealthLevel:   "unknown",
+			Note:          "USB bridge does not support SAT SMART",
+		},
+		{
+			Device:        "/dev/sdb",
+			Model:         "WDC WD80EFZZ",
+			Kind:          "HDD",
+			CapacityBytes: 8000 * 1e9,
+			Available:     true,
+			HealthLevel:   "ok",
+		},
+	}
+
+	for _, tc := range []struct {
+		name      string
+		allMounts map[string][]string
+	}{
+		{"with_host_mounts", map[string][]string{"sda5": {"/overlay"}, "sda6": {"/zspace"}, "sda7": {"/zspace/applications/logs"}}},
+		{"without_pid_host_fallback", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			top, roles := classifyAndBuildSystemDevices(nil, z425Disks, tc.allMounts, ext4Map)
+			if len(top) != 1 {
+				t.Fatalf("expected 1 Z425 bridged eMMC, got %d: %+v", len(top), top)
+			}
+			d := top[0]
+			if d.Name != "sda" || d.Kind != "emmc_sata_bridge" || d.Health.Source != "ext4_lifetime" {
+				t.Fatalf("unexpected Z425 system device: %+v", d)
+			}
+			if d.Ext4TotalWrittenBytes < 14_000_000_000_000 || d.Ext4AgeDays < 448 || d.Ext4DailyAvgBytes < 25e9 {
+				t.Fatalf("unexpected Z425 ext4 metrics: written=%d age=%.1f daily=%.0f", d.Ext4TotalWrittenBytes, d.Ext4AgeDays, d.Ext4DailyAvgBytes)
+			}
+			if d.Health.UsedPercent < 40 || d.Health.UsedPercent > 55 || d.Health.Level != "ok" {
+				t.Fatalf("unexpected conservative ext4 health estimate: %+v", d.Health)
+			}
+			if !roles["sda"].IsBridgedEMMC || roles["sdb"].IsSystemDisk {
+				t.Fatalf("unexpected Z425 roles: %+v", roles)
+			}
+		})
+	}
+
+	// 验证自定义耐写基准（如 1500×）能准确透传至 Z425 ext4 估算
+	top1500, _ := classifyAndBuildSystemDevicesWithFactor(nil, z425Disks, nil, ext4Map, 1500)
+	if len(top1500) != 1 || top1500[0].Health.UsedPercent < 27 || top1500[0].Health.UsedPercent > 35 {
+		t.Fatalf("expected ~31%% used under 1500x factor, got %+v", top1500)
+	}
+
+	// 验证旋转机械盘跳过 raw /dev 超级块读取，防止唤醒休眠盘体
+	rotSys := t.TempDir()
+	writeTestFile(t, filepath.Join(rotSys, "block/sdb/queue/rotational"), "1\n")
+	writeTestFile(t, filepath.Join(rotSys, "block/sda/queue/rotational"), "0\n")
+	if shouldReadExt4Superblock(rotSys, "sdb", "/data_n002") {
+		t.Fatalf("must NOT read raw superblock on rotational data HDD")
+	}
+	if !shouldReadExt4Superblock(rotSys, "sda", "/zspace") {
+		t.Fatalf("should read superblock on core system mount /zspace")
+	}
+
+	// 验证当 sysRoot 缺失 rotational/size（默认 Docker 未挂载 /host/sys）时，非核心系统挂载点必须 fail-closed，严禁唤醒机械硬盘
+	emptySys := t.TempDir()
+	if shouldReadExt4Superblock(emptySys, "sdb", "/mnt/user_data") {
+		t.Fatalf("must fail-closed and NOT open raw device when rotational/size is unreadable for non-core mount")
+	}
+}
+
+func TestSmartSystemDiskCritNotSilenced(t *testing.T) {
+	used := 15
+	critDisk := health.DiskSMART{
+		Device:                "/dev/nvme0n1",
+		Model:                 "Samsung SSD 980",
+		Kind:                  "NVMe SSD",
+		CapacityBytes:         500e9,
+		Available:             true,
+		HealthLevel:           "crit",
+		HealthHeadline:        "盘体存在不可修复扇区 (C6=3)",
+		UsedPercent:           &used,
+		UncorrectableSectorCt: 3,
+	}
+	dev := diskSMARTToSystemDevice(critDisk, "nvme_sys", "主系统盘", "NVMe 系统盘", []string{"/"}, nil, 1000)
+	if dev.Health.Level != "crit" {
+		t.Fatalf("real hardware crit (C6=3) on system disk must NOT be downgraded to warn, got %q", dev.Health.Level)
+	}
+}
+
+func TestZ425Genesys05e30756Rotational1AndLogsMount(t *testing.T) {
+	// 真实 Z425（Genesys Logic 05e3:0756）：usb-storage 可能报 rotational=1（即使未识别 USB 时 kind="HDD" 且 RPM=0），
+	// 且分区为 sda5(/overlay)、sda6(/zspace)、sda7(/logs)
+	c := time.Now().Add(-200 * 24 * time.Hour)
+	ext4Map := map[string][]emmc.Ext4PartitionInfo{
+		"sda": {
+			{Device: "sda6", MountPoint: "/zspace", LifetimeBytes: 6_000_000_000_000, CreatedAt: &c, AgeDays: 200},
+			{Device: "sda7", MountPoint: "/logs", LifetimeBytes: 500_000_000_000, CreatedAt: &c, AgeDays: 200},
+		},
+	}
+	disks := []health.DiskSMART{
+		{
+			Device:        "/dev/sda",
+			Model:         "Generic STORAGE DEVICE",
+			Kind:          "HDD", // 模拟内核 rotational=1 未被纠正的最坏情况
+			Transport:     "usb",
+			USBVidPid:     "05e3:0756",
+			CapacityBytes: 31_268_536_320,
+			Available:     false,
+		},
+	}
+	mounts := map[string][]string{
+		"sda5": {"/overlay"},
+		"sda6": {"/zspace"},
+		"sda7": {"/logs"},
+	}
+	top, roles := classifyAndBuildSystemDevices(nil, disks, mounts, ext4Map)
+	if len(top) != 1 || top[0].Kind != "emmc_sata_bridge" || !roles["sda"].IsBridgedEMMC {
+		t.Fatalf("expected Z425 05e3:0756 recognized as emmc_sata_bridge despite rotational=1, got top=%+v roles=%+v", top, roles)
+	}
+	if !strings.Contains(top[0].TransportNote, "05e3:0756") || !strings.Contains(top[0].TransportNote, "Genesys Logic") {
+		t.Fatalf("expected Genesys Logic 05e3:0756 in TransportNote, got %q", top[0].TransportNote)
+	}
+
+	// 验证 shouldReadExt4Superblock 对 Z425（rotational=1 但 <=135GB 且 USB/核心挂载）放行，对 4TB 机械硬盘坚决拒绝
+	z425Sys := t.TempDir()
+	usbDev := filepath.Join(z425Sys, "devices/pci0000:00/usb2/2-4")
+	sdaTarget := filepath.Join(usbDev, "2-4:1.0/host0/block/sda")
+	writeTestFile(t, filepath.Join(usbDev, "idVendor"), "05e3\n")
+	writeTestFile(t, filepath.Join(usbDev, "idProduct"), "0756\n")
+	writeTestFile(t, filepath.Join(sdaTarget, "queue/rotational"), "1\n")
+	writeTestFile(t, filepath.Join(sdaTarget, "size"), "61071360\n") // ~31 GB
+	_ = os.MkdirAll(filepath.Join(z425Sys, "block"), 0o755)
+	_ = os.Symlink(sdaTarget, filepath.Join(z425Sys, "block/sda"))
+	writeTestFile(t, filepath.Join(z425Sys, "block/sdb/queue/rotational"), "1\n")
+	writeTestFile(t, filepath.Join(z425Sys, "block/sdb/size"), "7814037168\n") // 4 TB HDD
+	if !shouldReadExt4Superblock(z425Sys, "sda", "/logs") {
+		t.Fatalf("Z425 05e3:0756 small USB-bridged eMMC must allow superblock read despite rotational=1")
+	}
+	if shouldReadExt4Superblock(z425Sys, "sdb", "/zspace") {
+		t.Fatalf("4TB rotational HDD must NEVER allow raw superblock read")
+	}
+	// 多挂载点场景（同时含 /var/lib/docker 与 /）不应被高分 bind mount 遮蔽 /
+	writeTestFile(t, filepath.Join(z425Sys, "block/nvme0n1/queue/rotational"), "0\n")
+	writeTestFile(t, filepath.Join(z425Sys, "block/nvme0n1/size"), "1000215216\n") // 512 GB
+	if !shouldReadExt4Superblock(z425Sys, "nvme0n1", "/var/lib/docker", "/") {
+		t.Fatalf("multi-mount root SSD with /var/lib/docker and / must allow superblock read")
+	}
+
+	// 验证高磨损（85%）与坏扇区（05=3）并存时，坏扇区告警不被“磨损偏高”覆盖
+	u85 := 85
+	badDisk := health.DiskSMART{
+		Device:              "/dev/nvme0n1",
+		Model:               "Test NVMe",
+		Kind:                "NVMe SSD",
+		CapacityBytes:       256e9,
+		Available:           true,
+		HealthLevel:         "warn",
+		HealthHeadline:      "检测到重映射扇区 (05=3)",
+		UsedPercent:         &u85,
+		ReallocatedSectorCt: 3,
+	}
+	devBad := diskSMARTToSystemDevice(badDisk, "nvme_sys", "主系统盘", "NVMe 系统盘", []string{"/"}, nil, 1000)
+	if devBad.Health.LevelLabel != "存在坏扇区" || !strings.Contains(devBad.Health.Headline, "重映射扇区") {
+		t.Fatalf("expected bad-sector warning preserved over 85%% wear, got label=%q headline=%q", devBad.Health.LevelLabel, devBad.Health.Headline)
+	}
+}
+
+func TestReAuditExt4HasCoreHostMountsAndSkipReasons(t *testing.T) {
+	// 1. hasCoreHostMounts：仅有容器自身 bind mount（如 /etc/hosts、/data）时必须返回 false，
+	//    确保无 pid:host 的 Z425 Docker 容器仍触发 superblock 兜底；含 / 或 /zspace 时返回 true。
+	if hasCoreHostMounts(map[string]string{"sda1": "/data"}, map[string][]string{"sda2": {"/etc/hosts", "/data"}}) {
+		t.Fatalf("container-only mounts must not count as core host mounts")
+	}
+	if !hasCoreHostMounts(map[string]string{"sda6": "/zspace"}, nil) {
+		t.Fatalf("/zspace must count as a core host mount")
+	}
+	if !hasCoreHostMounts(nil, map[string][]string{"nvme0n1p2": {"/var/lib/docker", "/"}}) {
+		t.Fatalf("/ inside allMounts must count as a core host mount")
+	}
+
+	// 2. diskSMARTToSystemDeviceWithOpts：所有非 SMART 跳过原因均不得误标为"待 SMART 授权"
+	cases := []struct {
+		reason    string
+		wantLevel string
+		wantLabel string
+	}{
+		{"usb_skipped", "unknown", "USB 已避让"},
+		{"excluded", "unknown", "已排除 SMART"},
+		{"breaker_timeout", "warn", "探测已熔断"},
+		{"breaker_unsupported", "unknown", "不支持透传"},
+		{"standby", "unknown", "休眠避让"},
+		{"no_smartctl", "unknown", "缺少工具"},
+		{"unsupported", "unknown", "不支持透传"},
+		{"unauthorized", "unknown", "待授权读取"},
+	}
+	for _, tc := range cases {
+		d := health.DiskSMART{
+			Device:        "/dev/sda",
+			Model:         "Test System SSD",
+			Kind:          "SATA SSD",
+			CapacityBytes: 128e9,
+			Available:     false,
+			SkipReason:    tc.reason,
+		}
+		got := diskSMARTToSystemDevice(d, "sata_sys", "主系统盘", "SATA 系统盘", []string{"/"}, nil, 1000)
+		if got.Health.Level != tc.wantLevel || got.Health.LevelLabel != tc.wantLabel {
+			t.Fatalf("SkipReason=%q: got level=%q label=%q, want level=%q label=%q",
+				tc.reason, got.Health.Level, got.Health.LevelLabel, tc.wantLevel, tc.wantLabel)
+		}
+	}
+
+	// 3. attachExt4ToDevice：优先采用主力可写分区（按累计写入降序首位，如 /zspace）的建盘时间，
+	//    绝不被小容量出厂母盘固件分区（如 /boot 958 天）拉偏建盘天数与日均写入！
+	now := time.Now()
+	tMain := now.AddDate(0, 0, -150)
+	tBoot := now.AddDate(0, 0, -958)
+	var dev emmc.Device
+	attachExt4ToDevice(&dev, []emmc.Ext4PartitionInfo{
+		{Device: "mmcblk0p4", MountPoint: "/zspace", LifetimeBytes: 15_000_000_000_000, CreatedAt: &tMain, AgeDays: 150},
+		{Device: "mmcblk0p1", MountPoint: "/boot", LifetimeBytes: 50_000_000, CreatedAt: &tBoot, AgeDays: 958},
+	})
+	if dev.Ext4AgeDays != 150 {
+		t.Fatalf("attachExt4ToDevice must prefer dominant writable partition age (150d) over factory /boot image (958d), got %.1f", dev.Ext4AgeDays)
+	}
+
+	// 4. 新格式化主力分区（<1.2h，CreatedAt 非空但 AgeDays=0）绝不跳过并跌回旧的 /boot 分区；
+	//    且非 mmcblk 系统盘同盘非核心子挂载分区（如 /var/lib/docker）在父盘已有核心挂载时也应被纳入超级块采样范围。
+	tFresh := now.Add(-15 * time.Minute)
+	var freshDev emmc.Device
+	attachExt4ToDevice(&freshDev, []emmc.Ext4PartitionInfo{
+		{Device: "mmcblk0p4", MountPoint: "/zspace", LifetimeBytes: 5_000_000_000, CreatedAt: &tFresh, AgeDays: 0},
+		{Device: "mmcblk0p1", MountPoint: "/boot", LifetimeBytes: 50_000_000, CreatedAt: &tBoot, AgeDays: 958},
+	})
+	if freshDev.Ext4CreatedAt == nil || !freshDev.Ext4CreatedAt.Equal(tFresh) || freshDev.Ext4AgeDays != 0 {
+		t.Fatalf("attachExt4ToDevice must anchor on freshly formatted dominant partition (<1h), got created=%v age=%.1f", freshDev.Ext4CreatedAt, freshDev.Ext4AgeDays)
 	}
 }

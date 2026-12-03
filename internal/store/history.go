@@ -76,33 +76,77 @@ func (h *History) load() error {
 		if err := json.Unmarshal(line, &s); err != nil {
 			continue // 容忍历史文件里偶尔出现的坏行，不因此拒绝启动
 		}
-		if s.Time.Before(cutoff) {
+		if s.Device == "" || s.Time.Before(cutoff) {
 			continue
 		}
-		h.cache[s.Device] = append(h.cache[s.Device], s)
+		h.cache[s.Device] = append(h.cache[s.Device], cloneSample(s))
 		if h.lastSeen[s.Device].IsZero() || s.Time.After(h.lastSeen[s.Device]) {
 			h.lastSeen[s.Device] = s.Time
 		}
 	}
 	for dev := range h.cache {
-		sort.Slice(h.cache[dev], func(i, j int) bool { return h.cache[dev][i].Time.Before(h.cache[dev][j].Time) })
+		sort.SliceStable(h.cache[dev], func(i, j int) bool { return h.cache[dev][i].Time.Before(h.cache[dev][j].Time) })
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	// 若上次异常掉电/ENOSPC 导致末尾残行缺少换行符，补齐 '\n' 避免下次 Append 粘连到残行破坏新样本
+	if st, serr := f.Stat(); serr == nil && st.Size() > 0 {
+		var last [1]byte
+		if n, rerr := f.ReadAt(last[:], st.Size()-1); rerr == nil && n == 1 && last[0] != '\n' {
+			if wf, oerr := os.OpenFile(h.path, os.O_APPEND|os.O_WRONLY, 0o644); oerr == nil {
+				_, _ = wf.Write([]byte{'\n'})
+				_ = wf.Sync()
+				_ = wf.Close()
+			}
+		}
+	}
+	return nil
 }
 
-// Append 记录一条新样本；如果距离该设备上一条样本的时间差小于 minGap，则跳过（但仍会与内存比较，确保不漏掉等级变化）。
-// 等级发生变化（比如从 ok 变成 warn）时，无论间隔多短都会强制记录，这样"刚好劣化"的时刻不会被采样间隔盖掉。
+func cloneSample(s Sample) Sample {
+	if s.UsedPercent != nil {
+		v := *s.UsedPercent
+		s.UsedPercent = &v
+	}
+	return s
+}
+
+func sameSampleMetrics(a, b Sample) bool {
+	if a.Level != b.Level ||
+		a.LifeTimeTypA != b.LifeTimeTypA ||
+		a.LifeTimeTypB != b.LifeTimeTypB ||
+		a.PreEOLInfo != b.PreEOLInfo {
+		return false
+	}
+	if a.UsedPercent == nil && b.UsedPercent == nil {
+		return true
+	}
+	if a.UsedPercent == nil || b.UsedPercent == nil {
+		return false
+	}
+	return *a.UsedPercent == *b.UsedPercent
+}
+
+// Append 记录一条新样本；与插入位置的前驱相邻样本按 minGap 合并（同时检测等级/寄存器变化），
+// 即使曾经存在 NTP 回拨前的未来时间戳样本，也能准确按时间邻域去重而不导致 minGap 永久失效。
 func (h *History) Append(s Sample) error {
+	if s.Device == "" {
+		return nil
+	}
+	s = cloneSample(s)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	last, ok := h.lastRecord(s.Device)
-	if ok {
-		sameLevel := last.Level == s.Level
-		sameUsed := (last.UsedPercent == nil && s.UsedPercent == nil) ||
-			(last.UsedPercent != nil && s.UsedPercent != nil && *last.UsedPercent == *s.UsedPercent)
-		tooSoon := s.Time.Sub(last.Time) < h.minGap
-		if sameLevel && sameUsed && tooSoon {
+	arr := h.cache[s.Device]
+	idx := len(arr)
+	if idx > 0 && s.Time.Before(arr[idx-1].Time) {
+		idx = sort.Search(len(arr), func(i int) bool { return arr[i].Time.After(s.Time) })
+	}
+	if idx > 0 {
+		prev := arr[idx-1]
+		dt := s.Time.Sub(prev.Time)
+		if dt >= 0 && dt < h.minGap && sameSampleMetrics(prev, s) {
 			return nil
 		}
 	}
@@ -111,18 +155,44 @@ func (h *History) Append(s Sample) error {
 	if err != nil {
 		return fmt.Errorf("打开历史文件 %s 失败：%w", h.path, err)
 	}
-	defer f.Close()
-
+	var origSize int64 = -1
+	if st, serr := f.Stat(); serr == nil {
+		origSize = st.Size()
+	}
 	b, err := json.Marshal(s)
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 	if _, err := f.Write(append(b, '\n')); err != nil {
+		if origSize >= 0 {
+			_ = f.Truncate(origSize)
+		}
+		_ = f.Close()
 		return fmt.Errorf("写入历史文件失败：%w", err)
 	}
+	if err := f.Sync(); err != nil {
+		if origSize >= 0 {
+			_ = f.Truncate(origSize)
+		}
+		_ = f.Close()
+		return fmt.Errorf("同步历史文件失败：%w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("关闭历史文件失败：%w", err)
+	}
 
-	h.cache[s.Device] = append(h.cache[s.Device], s)
-	h.lastSeen[s.Device] = s.Time
+	if idx == len(arr) {
+		h.cache[s.Device] = append(arr, s)
+	} else {
+		arr = append(arr, Sample{})
+		copy(arr[idx+1:], arr[idx:])
+		arr[idx] = s
+		h.cache[s.Device] = arr
+	}
+	if h.lastSeen[s.Device].IsZero() || s.Time.After(h.lastSeen[s.Device]) {
+		h.lastSeen[s.Device] = s.Time
+	}
 	return nil
 }
 
@@ -144,7 +214,7 @@ func (h *History) Recent(device string, window time.Duration) []Sample {
 	out := make([]Sample, 0, len(arr))
 	for _, s := range arr {
 		if s.Time.After(cutoff) {
-			out = append(out, s)
+			out = append(out, cloneSample(s))
 		}
 	}
 	return out
@@ -160,20 +230,28 @@ func (h *History) SetRetain(retain time.Duration) {
 	h.mu.Unlock()
 }
 
-// Prune 清理内存与文件中早于 retain 期限的样本；建议每天调用一次，避免文件无限增长。
+// Prune 清理内存与文件中早于 retain 期限的样本；先完整 fsync+原子重命名成功后再替换内存缓存，避免半失败失同步。
 func (h *History) Prune() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	cutoff := time.Now().Add(-h.retain)
-	tmpPath := h.path + ".tmp"
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	dir := filepath.Dir(h.path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(h.path)+".tmp-*")
 	if err != nil {
 		return fmt.Errorf("创建临时文件失败：%w", err)
 	}
+	tmpPath := f.Name()
+	if err := f.Chmod(0o644); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
 
+	nextCache := make(map[string][]Sample, len(h.cache))
+	nextLast := make(map[string]time.Time, len(h.lastSeen))
 	for dev, arr := range h.cache {
-		kept := arr[:0:0]
+		kept := make([]Sample, 0, len(arr))
 		for _, s := range arr {
 			if s.Time.Before(cutoff) {
 				continue
@@ -184,18 +262,33 @@ func (h *History) Prune() error {
 				continue
 			}
 			if _, err := f.Write(append(b, '\n')); err != nil {
-				f.Close()
-				os.Remove(tmpPath)
+				_ = f.Close()
+				_ = os.Remove(tmpPath)
 				return fmt.Errorf("写入临时文件失败：%w", err)
 			}
 		}
-		h.cache[dev] = kept
+		if len(kept) > 0 {
+			nextCache[dev] = kept
+			nextLast[dev] = kept[len(kept)-1].Time
+		}
 	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmpPath)
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
-	return os.Rename(tmpPath, h.path)
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, h.path); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	fsyncDir(dir)
+	h.cache = nextCache
+	h.lastSeen = nextLast
+	return nil
 }
 
 // DailyStat 是按天聚合后的一条记录，用于前端渲染近 90 天的状态热力图。
@@ -242,7 +335,12 @@ func (h *History) DailyStats(device string, days int) []DailyStat {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	cutoff := time.Now().AddDate(0, 0, -days)
+	if days <= 0 {
+		return nil
+	}
+	now := time.Now().Local()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	cutoff := todayStart.AddDate(0, 0, -(days - 1))
 	worstByDate := map[string]string{}
 	typByDate := map[string]int{}
 	usedByDate := map[string]int{}
@@ -254,7 +352,9 @@ func (h *History) DailyStats(device string, days int) []DailyStat {
 		if cur, ok := worstByDate[d]; !ok || levelRank(s.Level) > levelRank(cur) {
 			worstByDate[d] = s.Level
 		}
-		typByDate[d] = maxInt(s.LifeTimeTypA, s.LifeTimeTypB)
+		if tier := validWorstLifeTime(s.LifeTimeTypA, s.LifeTimeTypB); tier >= 1 && tier <= 11 && tier > typByDate[d] {
+			typByDate[d] = tier
+		}
 		if s.UsedPercent != nil {
 			if cur, ok := usedByDate[d]; !ok || *s.UsedPercent > cur {
 				usedByDate[d] = *s.UsedPercent
@@ -264,7 +364,7 @@ func (h *History) DailyStats(device string, days int) []DailyStat {
 
 	out := make([]DailyStat, 0, days)
 	for i := days - 1; i >= 0; i-- {
-		d := time.Now().AddDate(0, 0, -i).Local().Format("2006-01-02")
+		d := todayStart.AddDate(0, 0, -i).Format("2006-01-02")
 		ds := DailyStat{Date: d}
 		if lvl, ok := worstByDate[d]; ok {
 			ds.Level = lvl
@@ -285,6 +385,9 @@ func (h *History) MonthlyStats(device string, months int) []MonthlyStat {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if months <= 0 {
+		return nil
+	}
 	now := time.Now().Local()
 	firstOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	cutoff := firstOfMonth.AddDate(0, -(months - 1), 0)
@@ -299,7 +402,9 @@ func (h *History) MonthlyStats(device string, months int) []MonthlyStat {
 		if cur, ok := worstByMonth[m]; !ok || levelRank(s.Level) > levelRank(cur) {
 			worstByMonth[m] = s.Level
 		}
-		typByMonth[m] = maxInt(s.LifeTimeTypA, s.LifeTimeTypB)
+		if tier := validWorstLifeTime(s.LifeTimeTypA, s.LifeTimeTypB); tier >= 1 && tier <= 11 && tier > typByMonth[m] {
+			typByMonth[m] = tier
+		}
 		if s.UsedPercent != nil {
 			if cur, ok := usedByMonth[m]; !ok || *s.UsedPercent > cur {
 				usedByMonth[m] = *s.UsedPercent
@@ -329,6 +434,9 @@ func (h *History) RecentN(device string, limit int) []Sample {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if limit <= 0 {
+		return nil
+	}
 	arr := h.cache[device]
 	n := len(arr)
 	if n == 0 {
@@ -340,7 +448,7 @@ func (h *History) RecentN(device string, limit int) []Sample {
 	}
 	out := make([]Sample, 0, n-start)
 	for i := n - 1; i >= start; i-- {
-		out = append(out, arr[i])
+		out = append(out, cloneSample(arr[i]))
 	}
 	return out
 }
@@ -359,7 +467,9 @@ func (h *History) RecentAll(limit int) []Sample {
 	}
 	merged := make([]Sample, 0, total)
 	for _, arr := range h.cache {
-		merged = append(merged, arr...)
+		for _, s := range arr {
+			merged = append(merged, cloneSample(s))
+		}
 	}
 	sort.Slice(merged, func(i, j int) bool {
 		return merged[i].Time.After(merged[j].Time)

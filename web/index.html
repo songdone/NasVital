@@ -4,26 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>NasVital · EmmcGuard 实时监控仪表盘</title>
-<script>
-(function () {
-  try {
-    var p = localStorage.getItem("eg-palette");
-    if (p !== "gold" && p !== "mint") p = "gold";
-    var mp = localStorage.getItem("eg-mode-pref");
-    if (mp !== "dark" && mp !== "light" && mp !== "auto") mp = "auto";
-    var resolved = mp === "auto"
-      ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-      : mp;
-    document.documentElement.setAttribute("data-palette", p);
-    document.documentElement.setAttribute("data-mode", resolved);
-  } catch (e) {}
-})();
-</script>
+<title>NasVital · 系统硬件监测面板</title>
+<script src="assets/js/theme-init.js"></script>
 <link rel="icon" type="image/png" href="assets/img/logo-sm.png">
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body class="auth-checking">
 <a class="skip-link" href="#mainContent">跳到仪表盘主内容</a>
 
 <div class="bgfx" aria-hidden="true">
@@ -31,12 +17,314 @@
   <div class="g g2"></div>
 </div>
 
+<!-- 密码登录 / 首次部署初始化 / 忘记密码重置全屏门户 -->
+<section class="auth-gate" id="authGate" aria-label="NasVital 面板访问认证" hidden>
+  <div class="auth-ambient" aria-hidden="true">
+    <div class="auth-aura auth-aura-1"></div>
+    <div class="auth-aura auth-aura-2"></div>
+    <div class="auth-grid-bg"></div>
+  </div>
+
+  <div class="auth-topbar">
+    <div class="auth-brand">
+      <img class="brand-logo" src="assets/img/logo-sm.png" width="32" height="32" alt="">
+      <div class="brand-text">
+        <div class="brand-name-row">
+          <strong class="brand-name">NasVital</strong>
+          <span class="brand-ver" id="authVerBadge">v—</span>
+        </div>
+        <small class="brand-sub">系统硬件监测面板</small>
+      </div>
+    </div>
+    <div class="auth-topbar-tools">
+      <button class="hdr-btn auth-tool-btn" id="authMotionToggleBtn" type="button" aria-label="暂停或恢复背景演示动效" aria-pressed="false" title="暂停或恢复背景演示动效">
+        <svg class="i sm icon-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+        <svg class="i sm icon-play" aria-hidden="true" viewBox="0 0 24 24" hidden><polygon points="7,5 19,12 7,19"/></svg>
+        <span id="authMotionToggleText">暂停动效</span>
+      </button>
+      <button class="hdr-btn auth-tool-btn" id="authThemeToggleBtn" type="button" aria-label="切换深色或浅色外观" title="切换深色或浅色外观">
+        <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span id="authThemeToggleText">浅色 / 深色</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="auth-shell">
+    <!-- 左侧：精简精密硬件脉搏视觉舞台 -->
+    <div class="auth-showcase" aria-hidden="true">
+      <div class="auth-stage-visual">
+        <div class="auth-orbital-wrap">
+          <svg class="auth-dial-svg" viewBox="0 0 360 360">
+            <defs>
+              <linearGradient id="authArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--ok-a)"/>
+                <stop offset="52%" stop-color="var(--pri)"/>
+                <stop offset="100%" stop-color="var(--ok-b)"/>
+              </linearGradient>
+              <radialGradient id="authCoreGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="var(--pri)" stop-opacity="0.28"/>
+                <stop offset="58%" stop-color="var(--ok-a)" stop-opacity="0.08"/>
+                <stop offset="100%" stop-color="var(--pri)" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <!-- 核心呼吸光晕 -->
+            <circle class="auth-core-halo" cx="180" cy="180" r="146" fill="url(#authCoreGlow)"/>
+
+            <!-- 外圈精密刻度环（严格同心顺时针缓转） -->
+            <g class="auth-ring-spin-cw">
+              <circle cx="180" cy="180" r="154" fill="none" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="2 10" opacity="0.62"/>
+              <circle cx="180" cy="180" r="142" fill="none" stroke="var(--pri)" stroke-width="1.3" stroke-dasharray="22 34 8 26" opacity="0.46"/>
+              <circle cx="180" cy="26" r="3.6" fill="var(--pri)" opacity="0.92"/>
+              <circle cx="334" cy="180" r="2.8" fill="var(--ok-a)" opacity="0.85"/>
+              <circle cx="180" cy="334" r="3.2" fill="var(--pri)" opacity="0.65"/>
+              <circle cx="26" cy="180" r="2.8" fill="var(--ok-b)" opacity="0.8"/>
+            </g>
+
+            <!-- 中圈同心对向光轨（平滑优雅，无多余几何碎片） -->
+            <g class="auth-ring-spin-ccw">
+              <circle cx="180" cy="180" r="122" fill="none" stroke="var(--line-strong)" stroke-width="1.1" stroke-dasharray="3 13" opacity="0.65"/>
+              <path d="M180 58 A122 122 0 0 1 286 119" fill="none" stroke="url(#authArcGrad)" stroke-width="4.5" stroke-linecap="round"/>
+              <path d="M180 302 A122 122 0 0 1 74 241" fill="none" stroke="var(--ok-a)" stroke-width="3.2" stroke-linecap="round" opacity="0.72"/>
+              <circle cx="286" cy="119" r="4" fill="var(--pri)"/>
+            </g>
+
+            <!-- 内圈主健康弧环 -->
+            <circle cx="180" cy="180" r="98" fill="none" stroke="var(--slot)" stroke-width="9"/>
+            <g class="auth-ring-orbit">
+              <circle cx="180" cy="180" r="98" fill="none" stroke="url(#authArcGrad)" stroke-width="9" stroke-linecap="round" stroke-dasharray="430 186" transform="rotate(-90 180 180)"/>
+            </g>
+
+            <!-- 中心大图徽章底座 -->
+            <circle cx="180" cy="180" r="74" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.4"/>
+            <circle class="auth-pulse-ring" cx="180" cy="180" r="66" fill="none" stroke="var(--pri)" stroke-width="1.3" opacity="0.52"/>
+          </svg>
+
+          <!-- 中心大尺寸 NasVital 标志（纯净无杂字） -->
+          <div class="auth-core-emblem">
+            <img src="assets/img/logo.png" width="84" height="84" alt="">
+          </div>
+
+          <!-- 3 枚精简悬浮遥测微标签 -->
+          <div class="auth-float-chip chip-1">
+            <span class="auth-chip-dot ok"></span>
+            <strong>系统盘健康监测</strong>
+          </div>
+
+          <div class="auth-float-chip chip-2">
+            <div class="auth-eq-bars">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <strong>实时写入追踪</strong>
+          </div>
+
+          <div class="auth-float-chip chip-3">
+            <svg class="i sm auth-chip-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <strong>本地只读 · 零上传</strong>
+          </div>
+        </div>
+
+        <!-- 底部实时心跳示波器动效带 -->
+        <div class="auth-wave-bar">
+          <span class="auth-wave-label"><span class="auth-chip-dot ok"></span>硬件脉搏就绪</span>
+          <div class="auth-wave-viewport">
+            <svg class="auth-wave-svg" viewBox="0 0 400 36" preserveAspectRatio="none">
+              <path class="auth-wave-path" d="M0,20 L28,20 L38,20 L46,7 L54,30 L62,15 L70,20 L118,20 L128,20 L136,9 L144,29 L152,16 L160,20 L200,20 L228,20 L238,20 L246,7 L254,30 L262,15 L270,20 L318,20 L328,20 L336,9 L344,29 L352,16 L360,20 L400,20" fill="none" stroke="url(#authArcGrad)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-editorial">
+        <h1 class="auth-hero-title">直观掌控你的 NAS 硬件脉搏</h1>
+      </div>
+    </div>
+
+    <!-- 右侧：极简精雕认证卡片（首次设置 / 密码登录 / 忘记密码重置三态平滑切换） -->
+    <div class="auth-card-stage">
+      <div class="auth-card" id="authCard">
+        <!-- 状态 1：首次部署账户初始化 -->
+        <div class="auth-pane" id="authPaneSetup" hidden>
+          <div class="auth-pane-head">
+            <span class="auth-pill-tag brand" id="setupResetPill">首次部署</span>
+            <h2 class="auth-card-title">创建管理员账号</h2>
+            <p class="auth-card-sub">可在「设置」中随时修改或关闭密码防护</p>
+          </div>
+
+          <form class="auth-form" id="authSetupForm" novalidate>
+            <div class="auth-field">
+              <label for="setupUsername">用户名</label>
+              <input
+                class="auth-input"
+                id="setupUsername"
+                name="username"
+                type="text"
+                value="admin"
+                autocomplete="username"
+                spellcheck="false"
+                autocorrect="off"
+                autocapitalize="none"
+                enterkeyhint="next"
+                maxlength="32"
+                placeholder="例如 admin"
+                required
+              >
+            </div>
+
+            <div class="auth-field">
+              <div class="auth-label-row">
+                <label for="setupPassword">登录密码</label>
+                <button class="auth-gen-btn" type="button" id="setupGenPwBtn" data-gen-pw="setupPassword" title="一键生成易读高强度随机密码">随机强密码</button>
+              </div>
+              <div class="auth-pw-wrap">
+                <input
+                  class="auth-input has-eye"
+                  id="setupPassword"
+                  name="new-password"
+                  type="password"
+                  autocomplete="new-password"
+                  minlength="8"
+                  maxlength="128"
+                  enterkeyhint="done"
+                  placeholder="8 位以上，含字母与数字"
+                  required
+                >
+                <button class="pw-eye-btn" type="button" data-toggle-pw="setupPassword" aria-label="显示或隐藏密码" aria-pressed="false">
+                  <svg class="i sm eye-show" aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="i sm eye-hide" aria-hidden="true" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                </button>
+              </div>
+              <div class="pw-strength-row" id="setupPwMeter">
+                <span class="pw-seg" aria-hidden="true"></span><span class="pw-seg" aria-hidden="true"></span><span class="pw-seg" aria-hidden="true"></span>
+                <span class="pw-meter-text" id="setupPwMeterText">8 位+ · 字母+数字</span>
+              </div>
+            </div>
+
+            <label class="auth-check-row" for="setupRemember">
+              <input type="checkbox" id="setupRemember" checked>
+              <span>记住登录 7 天</span>
+            </label>
+
+            <div class="auth-error" id="setupError" role="alert" hidden></div>
+
+            <button class="primary-btn auth-submit-btn" id="setupSubmitBtn" type="submit">
+              <span>创建并进入仪表盘</span>
+              <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+        </div>
+
+        <!-- 状态 2：密码登录 -->
+        <div class="auth-pane" id="authPaneLogin" hidden>
+          <div class="auth-pane-head">
+            <span class="auth-pill-tag ok">
+              <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              密码访问防护
+            </span>
+            <h2 class="auth-card-title">登录 NasVital</h2>
+          </div>
+
+          <form class="auth-form" id="authLoginForm" novalidate>
+            <div class="auth-field">
+              <label for="loginUsername">用户名</label>
+              <input
+                class="auth-input"
+                id="loginUsername"
+                name="username"
+                type="text"
+                autocomplete="username"
+                spellcheck="false"
+                autocorrect="off"
+                autocapitalize="none"
+                enterkeyhint="next"
+                placeholder="请输入用户名"
+                required
+              >
+            </div>
+
+            <div class="auth-field">
+              <label for="loginPassword">登录密码</label>
+              <div class="auth-pw-wrap">
+                <input
+                  class="auth-input has-eye"
+                  id="loginPassword"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  enterkeyhint="done"
+                  placeholder="请输入登录密码"
+                  required
+                >
+                <button class="pw-eye-btn" type="button" data-toggle-pw="loginPassword" aria-label="显示或隐藏密码" aria-pressed="false">
+                  <svg class="i sm eye-show" aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="i sm eye-hide" aria-hidden="true" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="auth-meta-row">
+              <label class="auth-check-row" for="loginRemember">
+                <input type="checkbox" id="loginRemember" checked>
+                <span>记住登录 7 天</span>
+              </label>
+              <button class="inline-link-btn auth-forgot-link" id="authGoForgotBtn" type="button">忘记密码？</button>
+            </div>
+
+            <div class="auth-error" id="loginError" role="alert" hidden></div>
+
+            <button class="primary-btn auth-submit-btn" id="loginSubmitBtn" type="submit">
+              <span>登录</span>
+              <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </button>
+          </form>
+        </div>
+
+        <!-- 状态 3：忘记密码重置指引（精简 3 步，免重启） -->
+        <div class="auth-pane" id="authPaneForgot" hidden>
+          <div class="auth-pane-head">
+            <button class="auth-back-btn" id="authBackLoginBtn" type="button">
+              <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+              <span>返回登录</span>
+            </button>
+            <h2 class="auth-card-title">重置登录密码</h2>
+            <p class="auth-card-sub">本地重置不影响历史监测数据，任选以下一种方式：</p>
+          </div>
+
+          <ol class="auth-reset-steps">
+            <li>
+              <strong>新建重置标记（免重启）</strong>
+              <span>在映射的 <code>NasVital/data</code> 目录新建空文件或空文件夹 <code>RESET_PASSWORD</code>，点下方按钮检测即可重设密码。</span>
+            </li>
+            <li>
+              <strong>删除密码文件（免重启）</strong>
+              <span>在 <code>NasVital/data</code> 中直接删除 <code>auth.json</code>，刷新页面即可。</span>
+            </li>
+            <li>
+              <strong>环境变量重置</strong>
+              <span>Compose 临时添加 <code>EMMCGUARD_RESET_AUTH=true</code> 启动一次后移除。</span>
+            </li>
+          </ol>
+
+          <div class="auth-status-msg" id="forgotCheckMsg" role="status" hidden></div>
+
+          <button class="primary-btn auth-submit-btn" id="forgotCheckBtn" type="button">
+            <span>我已处理，立即检测重置</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <header class="topbar">
   <div class="brand">
     <img class="brand-logo" src="assets/img/logo-sm.png" width="32" height="32" alt="">
     <div class="brand-text">
-      <strong class="brand-name">NasVital</strong>
-      <small class="brand-sub">EmmcGuard 硬件监测</small>
+      <div class="brand-name-row">
+        <strong class="brand-name">NasVital</strong>
+        <span class="brand-ver" id="headerVerBadge" title="当前运行的 NasVital 版本号">v—</span>
+      </div>
+      <small class="brand-sub">系统硬件监测面板</small>
     </div>
   </div>
 
@@ -44,7 +332,7 @@
 
   <div class="topbar-actions">
     <div class="live-control" role="group" aria-label="实时刷新控制">
-      <button class="live-toggle is-on" id="liveToggleBtn" type="button" aria-pressed="true" title="开启或暂停自动实时刷新">
+      <button class="live-toggle is-on" id="liveToggleBtn" type="button" aria-pressed="true" aria-label="开启或暂停自动实时刷新" title="开启或暂停自动实时刷新">
         <span class="live-dot" aria-hidden="true"></span>
         <span class="live-label">实时</span>
       </button>
@@ -61,23 +349,23 @@
       </div>
     </div>
 
-    <button class="hdr-btn" id="scanBtn" type="button" title="立即扫描并刷新全部监控数据">
+    <button class="hdr-btn" id="scanBtn" type="button" aria-label="立即扫描并刷新监控数据" title="立即扫描并刷新全部监控数据">
       <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
       <span class="hdr-btn-label">立即刷新</span>
     </button>
 
-    <button class="hdr-btn hdr-btn-accent" id="reportBtn" type="button" title="一键生成脱敏硬件体检报告与手机长图海报">
+    <button class="hdr-btn hdr-btn-accent" id="reportBtn" type="button" aria-label="打开脱敏体检报告与海报弹窗" title="一键生成脱敏硬件体检报告与手机长图海报">
       <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
       <span class="hdr-btn-label">体检报告</span>
     </button>
 
-    <button class="hdr-btn" id="settingsBtn" type="button" title="打开服务端参数与阈值设置">
+    <button class="hdr-btn" id="settingsBtn" type="button" aria-label="打开面板参数与阈值设置" title="打开服务端参数与阈值设置">
       <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       <span class="hdr-btn-label">设置</span>
     </button>
 
     <div class="theme-switch">
-      <button class="hdr-btn" id="themeBtn" type="button" aria-expanded="false" aria-controls="themePanel" title="切换配色与深浅主题">
+      <button class="hdr-btn" id="themeBtn" type="button" aria-expanded="false" aria-controls="themePanel" aria-label="切换配色与深浅主题" title="切换配色与深浅主题">
         <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         <span class="hdr-btn-label">主题</span>
       </button>
@@ -101,7 +389,17 @@
       </div>
     </div>
 
-    <div class="status-pill" id="connPill" role="status" aria-live="polite">
+    <button class="hdr-btn hdr-btn-donate" id="donateFab" type="button" aria-label="打开赞赏支持弹窗" title="如果这个面板帮到你，欢迎请作者喝杯咖啡">
+      <svg class="donate-heart-ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10.1-9.1C.4 9 1.6 5.6 4.8 4.6c2-.6 4 .1 5.2 1.8C11.2 4.7 13.2 4 15.2 4.6c3.2 1 4.4 4.4 2.9 7.3C15.5 16.4 12 21 12 21z"/></svg>
+      <span class="hdr-btn-label">赞赏</span>
+    </button>
+
+    <button class="hdr-btn" id="logoutBtn" type="button" hidden aria-label="退出登录" title="退出当前登录账号并锁定面板">
+      <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      <span class="hdr-btn-label">退出</span>
+    </button>
+
+    <div class="status-pill" id="connPill" role="status" aria-live="polite" aria-label="服务连接状态">
       <span class="dot" aria-hidden="true"></span>
       <span id="connText">连接中</span>
     </div>
@@ -138,7 +436,9 @@
       <div class="cockpit-title-wrap">
         <h1 class="cockpit-title">
           <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
-          <span id="cockpitTitleText">eMMC 系统盘寿命与实时监测</span>
+          <span id="cockpitTitleText">eMMC 系统盘健康监测</span>
+          <span class="scope-tag scope-bridge" id="cockpitModeBadge" hidden></span>
+          <span class="scope-tag scope-sys" title="本区块所有寿命与写入指标仅针对系统盘本身，不含机械盘或存储池">仅统计系统盘</span>
         </h1>
         <div class="device-pills" id="devicePills" role="group" aria-label="选择监控的 eMMC 设备"></div>
       </div>
@@ -147,23 +447,24 @@
       </div>
     </div>
 
-    <!-- Row 1: 5 + 7 非对称核心驾驶舱 -->
-    <div class="dash-grid">
+    <!-- Row 1: 方案 A · 5 + 7 分域精密驾驶舱 -->
+    <div class="dash-grid cockpit-grid">
       <article class="gpanel span-5 hero-lifespan-panel" id="heroLifespanPanel">
         <div class="gpanel-head wrap-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">健康余量与寿命预估</span>
+            <span class="gpanel-title" id="lifespanPanelTitle">系统盘健康余量</span>
             <span class="gpanel-sub-badge" id="lifespanDevTag">—</span>
           </div>
-          <label class="endurance-wrap" id="enduranceWrap" for="enduranceSelect" title="选择参考闪存擦写耐受倍率以校准理论可写额度">
+          <label class="endurance-wrap" id="enduranceWrap" for="enduranceSelect" hidden title="主机等效可写容量倍数（已折算常见写放大 WAF），并非物理颗粒报废红线">
             <span class="endurance-label">耐写基准</span>
             <span class="endurance-select-wrap">
-              <span class="select-face" id="enduranceFace">1000× 标准</span>
+              <span class="select-face" id="enduranceFace">1000× 保守基准</span>
               <svg class="select-caret" aria-hidden="true" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
               <select class="endurance-select" id="enduranceSelect">
-                <option value="500">500× TLC</option>
-                <option value="1000" selected>1000× 标准</option>
-                <option value="3000">3000× MLC</option>
+                <option value="500">500× 严苛随机写 (高WAF)</option>
+                <option value="1000" selected>1000× 保守基准</option>
+                <option value="1500">1500× 主流 TLC (WAF≈2)</option>
+                <option value="3000">3000× 工业 / MLC</option>
               </select>
             </span>
           </label>
@@ -171,81 +472,127 @@
         </div>
 
         <div class="hero-lifespan-main">
-          <div class="lifespan-ring-box" id="lifespanRingHost" aria-label="eMMC 剩余健康比例"></div>
+          <div class="lifespan-ring-box" id="lifespanRingHost" aria-label="系统盘剩余健康比例"></div>
           <div class="lifespan-est-box">
-            <span class="lifespan-kicker" id="lifespanBasisKicker">基于长期日均预估剩余时长</span>
+            <span class="lifespan-kicker" id="lifespanBasisKicker">系统盘硬件健康状态</span>
             <strong class="lifespan-big unknown" id="lifespanRemainTime">读取中…</strong>
-            <span class="lifespan-adj-badge" id="lifespanAdjustBadge">等待采样统计…</span>
-            <span class="lifespan-instant-hint" id="lifespanInstantHint">瞬时负荷参考：等待采样</span>
+            <span class="lifespan-adj-badge" id="lifespanAdjustBadge">等待硬件读数…</span>
+            <span class="lifespan-instant-hint" id="lifespanInstantHint">当前写入速率：等待采样</span>
           </div>
         </div>
 
-        <div class="lifespan-metrics-grid">
-          <div class="lifespan-kv">
-            <span id="lifespanRateLabel">长期稳定日均写入</span>
-            <b id="lifespanRateVal">—</b>
+        <div class="lifespan-budget-box" id="lifespanBudgetBox">
+          <div class="budget-head">
+            <span class="budget-title" id="lifespanBudgetTitle">系统盘实测写入摘要</span>
+            <span class="budget-total" id="lifespanBudgetTotal">—</span>
           </div>
-          <div class="lifespan-kv">
-            <span>今日已写 / 实时速度</span>
-            <b id="lifespanInstantVs24h">—</b>
+          <div class="budget-rail" id="lifespanBudgetRail" aria-hidden="true" hidden>
+            <div class="budget-fill ok" id="lifespanBudgetFill" style="width:0%"></div>
           </div>
-          <div class="lifespan-kv">
-            <span id="lifespanBudgetLabel">理论剩余可写额度</span>
-            <b id="lifespanBudgetVal">—</b>
+          <div class="budget-foot">
+            <span class="budget-used" id="lifespanBudgetUsed">等待统计</span>
+            <span class="budget-remain" id="lifespanBudgetRemain">—</span>
           </div>
         </div>
 
-        <p class="lifespan-note" id="lifespanFootNote">
-          主预估采用累计日均写入量平滑计算（监测天数越长越准确，不随瞬时波动剧烈跳动），仅供日常运维参考。
-        </p>
+        <div class="lifespan-bottom-stack">
+          <div class="lifespan-metrics-grid">
+            <div class="lifespan-kv">
+              <span id="lifespanRateLabel">长期稳定日均写入</span>
+              <b id="lifespanRateVal">—</b>
+            </div>
+            <div class="lifespan-kv">
+              <span id="lifespanTodayLabel">今日已写 / 实时速度</span>
+              <b id="lifespanInstantVs24h">—</b>
+            </div>
+            <div class="lifespan-kv">
+              <span id="lifespanBudgetLabel">参考颗粒与容量</span>
+              <b id="lifespanBudgetVal">—</b>
+            </div>
+          </div>
+
+          <p class="lifespan-note" id="lifespanFootNote">
+            当前展示系统盘硬件原始读数、官方备用块状态与真实累计写入量，全程只读采集。
+          </p>
+        </div>
       </article>
 
-      <div class="span-7 stat-2x2">
-        <article class="gpanel stat-panel status-solid unknown" id="statEolPanel">
-          <div class="gpanel-head">
-            <span class="gpanel-title" id="statEolTitle">官方预寿命状态</span>
-            <span class="gpanel-hint" id="statEolRaw">—</span>
+      <div class="span-7 cockpit-right-stack">
+        <!-- 上卡：JEDEC 寄存器硬件体检（life_time 精工刻痕光轨 + pre_eol 三段托盘） -->
+        <article class="gpanel reg-diag-panel" id="regDiagPanel">
+          <div class="gpanel-head wrap-head">
+            <div class="gpanel-title-row">
+              <span class="gpanel-title" id="regDiagTitle">JEDEC 寄存器硬件体检</span>
+              <span class="gpanel-sub-badge mono" id="regDiagSub">EXT_CSD 267~269</span>
+            </div>
+            <span class="diag-pill unknown" id="regDiagBadge">读取中</span>
           </div>
-          <div class="stat-hero-body">
-            <strong class="stat-status-word" id="statEolVal">读取中</strong>
+
+          <div class="reg-wear-host" id="regWearHost">
+            <div class="empty-inline">等待寄存器读数…</div>
           </div>
-          <div class="stat-sub-line" id="statEolSub">等待寄存器读数</div>
+
+          <div class="reg-sep" aria-hidden="true"></div>
+
+          <div class="reg-eol-host" id="regEolHost">
+            <div class="empty-inline">等待备用块判定…</div>
+          </div>
         </article>
 
-        <article class="gpanel stat-panel" id="statWrite24Panel">
-          <div class="gpanel-head">
-            <span class="gpanel-title">近 24 小时写入量</span>
-            <span class="gpanel-hint" id="statWriteRateHint">—</span>
+        <!-- 下卡：系统盘写入遥测与日写负荷统一单卡 -->
+        <article class="gpanel telemetry-panel" id="telemetryPanel">
+          <div class="gpanel-head wrap-head">
+            <span class="gpanel-title">系统盘写入遥测与日写负荷</span>
+            <span class="gpanel-hint mono" id="statWriteRateHint">—</span>
           </div>
-          <div class="stat-hero-body">
-            <strong class="stat-big" id="statWrite24Val">--</strong>
-            <span class="stat-unit" id="statWrite24Unit"></span>
-          </div>
-          <div class="stat-spark-foot" id="statWriteSpark"></div>
-        </article>
-
-        <article class="gpanel stat-panel" id="statDwpdPanel">
-          <div class="gpanel-head">
-            <span class="gpanel-title">每日全盘写入占比</span>
-            <span class="gpanel-hint" id="statIopsHint">—</span>
-          </div>
-          <div class="stat-hero-body">
-            <strong class="stat-big" id="statDwpdVal">--</strong>
-          </div>
-          <div class="stat-sub-line" id="statDwpdSub">温和写入负荷</div>
-        </article>
-
-        <article class="gpanel stat-panel" id="statTierSplitPanel">
-          <div class="gpanel-head">
-            <span class="gpanel-title" id="statTierTitle">高速缓存 / 主存磨损</span>
-            <span class="gpanel-hint" id="statTierBadge">—</span>
-          </div>
-          <div class="stat-tier-body" id="statTierBody">
-            <div class="empty-inline">等待寄存器</div>
+          <div class="telemetry-split">
+            <div class="telemetry-write-col">
+              <div class="telemetry-write-top">
+                <div class="telemetry-num-wrap">
+                  <strong class="telemetry-big" id="statWrite24Val">--</strong>
+                  <span class="telemetry-unit" id="statWrite24Unit"></span>
+                </div>
+                <span class="telemetry-cap" id="statWrite24Title">近 24 小时写入量</span>
+              </div>
+              <div class="stat-spark-foot" id="statWriteSpark"></div>
+            </div>
+            <div class="telemetry-dwpd-col">
+              <div class="telemetry-dwpd-head">
+                <span class="telemetry-dwpd-label">系统盘日写负荷</span>
+                <span class="diag-pill sm unknown" id="statDwpdBadge">—</span>
+              </div>
+              <strong class="telemetry-dwpd-val unknown" id="statDwpdVal">--</strong>
+              <span class="telemetry-dwpd-sub" id="statDwpdSub">等待 /proc/diskstats</span>
+            </div>
           </div>
         </article>
       </div>
     </div>
+
+    <!-- 理性解读提示条（当系统盘磨损偏高或超标称时温和展示，避免引发数据丢失恐慌，同时客观说明异常高磨损） -->
+    <details class="calm-context-banner" id="calmContextBanner" open hidden>
+      <summary class="calm-context-head">
+        <span class="calm-context-title">
+          <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          <span id="calmContextTitleText">理性看待磨损提示：不代表立刻损坏，照片和文件也在独立硬盘中</span>
+        </span>
+        <span class="calm-context-toggle">收起 / 展开</span>
+      </summary>
+      <div class="calm-context-body" id="calmContextBody">
+        <div class="calm-point">
+          <strong id="calmPoint1Title">1. 照片与文件物理隔离</strong>
+          <span id="calmPoint1Text">你的照片、视频、文档都存在独立的<b>机械硬盘 / 固态存储池</b>里，系统盘仅存放 NAS 系统与运行环境，不会因系统盘老化而直接丢失存储池数据。</span>
+        </div>
+        <div class="calm-point">
+          <strong id="calmPoint2Title">2. 保守估值 ≠ 明天就会挂</strong>
+          <span id="calmPoint2Text">本工具采用偏保守的标称耐久估算；即便显示「超出标称 (0x0B)」，只要右侧官方备用块仍为 <b>正常 (EOL 0x01)</b>，颗粒通常仍可继续运行较长时间（类似汽车跑过质保里程）。</span>
+        </div>
+        <div class="calm-point">
+          <strong id="calmPoint3Title">3. 客观面对偏高磨损</strong>
+          <span id="calmPoint3Text">普通家用 NAS 仅使用 1～3 年就出现高磨损，多由系统服务整包升级、高频日志或数据库落盘引发，<b>确实属于偏异常的写入消耗</b>。建议结合下方「历史累计」与「系统盘」进程排行观察写入来源，并坚持多份异地备份习惯。</span>
+        </div>
+      </div>
+    </details>
 
     <!-- Row 2: 4 + 4 + 4 实时 I/O 写入工作台 -->
     <div class="io-3grid">
@@ -285,6 +632,7 @@
           <div class="seg-group" role="group" aria-label="分区对比指标口径">
             <button class="seg-btn" type="button" data-part-mode="24h" aria-pressed="true">24h 写入</button>
             <button class="seg-btn" type="button" data-part-mode="bps" aria-pressed="false">当前速度</button>
+            <button class="seg-btn" type="button" data-part-mode="ext4" aria-pressed="false" id="partModeExt4Btn" title="读取 Linux ext4 超级块自系统分区建盘以来的跨重启累计写入总量">历史累计</button>
           </div>
         </div>
         <div class="part-hotspot-banner" id="partTopHint">分析热点写入分区与挂载点…</div>
@@ -318,7 +666,7 @@
         <div id="dailyIoChartHost" class="daily-io-chart-host">
           <div class="empty-inline">正在加载每日写入记录…</div>
         </div>
-        <div class="daily-io-foot" id="dailyIoFoot">按自然日持久化全盘累计写入量（含物理硬盘），异常高写日自动标黄提示，保存时长可在「设置」中自定义。</div>
+        <div class="daily-io-foot" id="dailyIoFoot">按自然日持久化全盘累计写入量（含物理硬盘），异常高写日自动以橙色柱高亮提示，保存时长可在「设置」中自定义。</div>
         <div id="dailyIoTableWrap" class="table-wrap" hidden></div>
       </article>
 
@@ -337,8 +685,15 @@
             </div>
           </div>
         </div>
+        <div class="writers-scope-bar">
+          <div class="seg-group writers-target-seg" role="group" aria-label="按目标磁盘筛选写入排行">
+            <button class="seg-btn" id="writersTargetSysBtn" type="button" data-writers-target="sysdisk" aria-pressed="true"><span id="writersTargetSysLabel">系统盘 (eMMC)</span><span class="seg-count" id="writersCntSys">0</span></button>
+            <button class="seg-btn" type="button" data-writers-target="datadisk" aria-pressed="false">用户硬盘<span class="seg-count" id="writersCntData">0</span></button>
+            <button class="seg-btn" type="button" data-writers-target="all" aria-pressed="false">全部<span class="seg-count" id="writersCntAll">0</span></button>
+          </div>
+        </div>
         <div class="writers-sub-bar">
-          <span class="mini muted" id="writersSubHint">实时落盘追踪 · 含 Top 3 活跃写入文件</span>
+          <span class="mini muted" id="writersSubHint">实时速率 · 仅显示落盘至系统盘/eMMC 的进程（避免与用户盘写入混淆）</span>
         </div>
         <div id="writersListHost" class="writers-list">
           <div class="empty-inline">正在采样宿主机写入进程…</div>
@@ -402,10 +757,13 @@
       <article class="gpanel sys-kpi-tile">
         <div class="gpanel-head">
           <span class="gpanel-title">CPU 总占用</span>
-          <span class="gpanel-hint" id="sysCpuCoresHint">—</span>
+          <span class="gpanel-hint mono" id="sysCpuCoresHint">—</span>
         </div>
         <div class="stat-hero-body">
           <strong class="stat-big unknown" id="sysCpuVal">--</strong>
+        </div>
+        <div class="sys-kpi-bar budget-rail" aria-hidden="true">
+          <div class="budget-fill unknown" id="sysCpuBarFill" style="width:0%"></div>
         </div>
         <div class="stat-sub-line" id="sysCpuBreakSub">用户态 — · 系统 — · 磁盘等待 —</div>
       </article>
@@ -413,10 +771,13 @@
       <article class="gpanel sys-kpi-tile">
         <div class="gpanel-head">
           <span class="gpanel-title">内存与缓存占用</span>
-          <span class="gpanel-hint" id="sysMemTotalHint">—</span>
+          <span class="gpanel-hint mono" id="sysMemTotalHint">—</span>
         </div>
         <div class="stat-hero-body">
           <strong class="stat-big unknown" id="sysMemVal">--</strong>
+        </div>
+        <div class="sys-kpi-bar budget-rail" aria-hidden="true">
+          <div class="budget-fill unknown" id="sysMemBarFill" style="width:0%"></div>
         </div>
         <div class="stat-sub-line" id="sysMemDetailSub">文件缓存 — · 交换区 —</div>
       </article>
@@ -424,10 +785,13 @@
       <article class="gpanel sys-kpi-tile">
         <div class="gpanel-head">
           <span class="gpanel-title">系统排队负荷</span>
-          <span class="gpanel-hint" id="sysProcsHint">—</span>
+          <span class="gpanel-hint mono" id="sysProcsHint">—</span>
         </div>
         <div class="stat-hero-body">
           <strong class="stat-big unknown" id="sysLoadVal">--</strong>
+        </div>
+        <div class="sys-kpi-bar budget-rail" aria-hidden="true">
+          <div class="budget-fill unknown" id="sysLoadBarFill" style="width:0%"></div>
         </div>
         <div class="stat-sub-line" id="sysLoadSub">5分钟 — · 15分钟 —</div>
       </article>
@@ -435,13 +799,13 @@
       <article class="gpanel sys-kpi-tile">
         <div class="gpanel-head">
           <span class="gpanel-title">网卡实时吞吐</span>
-          <span class="gpanel-hint" id="sysNicHint">—</span>
+          <span class="gpanel-hint mono" id="sysNicHint">—</span>
         </div>
         <div class="net-hero-body">
-          <div class="net-hero-row"><span>↓ 下行</span><strong id="sysNetRxVal">—</strong></div>
-          <div class="net-hero-row"><span>↑ 上行</span><strong id="sysNetTxVal">—</strong></div>
+          <div class="net-hero-row"><span class="net-dir rx">↓ 下行</span><strong id="sysNetRxVal">—</strong></div>
+          <div class="net-hero-row"><span class="net-dir tx">↑ 上行</span><strong id="sysNetTxVal">—</strong></div>
         </div>
-        <div class="stat-sub-line" id="sysTempSummarySub">温区与风扇 —</div>
+        <div class="stat-sub-line" id="sysTempSummarySub">聚合吞吐 —</div>
       </article>
     </div>
 
@@ -477,15 +841,37 @@
       </article>
     </div>
 
-    <article class="gpanel sys-sensors-card">
-      <div class="gpanel-head wrap-head">
-        <span class="gpanel-title">温度传感器、主板 hwmon 与风扇转速</span>
-        <span class="mini-pill" id="sysTempBadge">—</span>
-      </div>
-      <div id="sysSensorsBody" class="sys-sensors-grid">
-        <div class="empty-inline">正在读取传感器…</div>
-      </div>
-    </article>
+    <div class="dash-grid sys-thermal-fan-grid" id="sysThermalFanGrid">
+      <article class="gpanel span-7 sys-thermal-card">
+        <div class="gpanel-head wrap-head">
+          <div class="gpanel-title-row">
+            <span class="gpanel-title">温度传感器与主板温区</span>
+            <span class="gpanel-sub-badge" id="sysTempCountBadge">—</span>
+          </div>
+          <div class="thermal-head-actions">
+            <button class="icon-mini-btn" type="button" id="sysTempExpandBtn" hidden aria-expanded="false" aria-controls="sysTempBody">展开全部</button>
+            <span class="mini-pill" id="sysTempBadge">—</span>
+          </div>
+        </div>
+        <div id="sysTempBody" class="sys-thermal-grid">
+          <div class="empty-inline">正在读取温度传感器…</div>
+        </div>
+        <div id="sysTempFoldBar" class="thermal-fold-bar" hidden></div>
+      </article>
+
+      <article class="gpanel span-5 sys-fan-card">
+        <div class="gpanel-head wrap-head">
+          <div class="gpanel-title-row">
+            <span class="gpanel-title">机箱与散热风扇</span>
+            <span class="gpanel-sub-badge" id="sysFanModeBadge">—</span>
+          </div>
+          <span class="mini-pill" id="sysFanBadge">—</span>
+        </div>
+        <div id="sysFansBody" class="sys-fans-grid">
+          <div class="empty-inline">正在读取风扇转速…</div>
+        </div>
+      </article>
+    </div>
   </section>
 
   <!-- 3. 专注区块 B：物理硬盘健康状态（NVMe / SATA SSD / HDD） -->
@@ -571,27 +957,27 @@
     <div class="gpanel explain">
       <div class="explain-grid">
         <article class="explain-item">
-          <h3>life_time（寿命估算档位）</h3>
-          <p class="muted">芯片自估磨损档位，<code>0x01 ~ 0x0A</code> 每档约代表 10% 已用寿命；到达或超过 <code>0x0B</code>（第 11 档）意味着已超出厂商预估上限。A、B 分别对应 SLC 缓存与主存储区，面板取更差值预警。</p>
+          <h3>life_time 与颗粒型号参考</h3>
+          <p class="muted">JEDEC <code>0x01 ~ 0x0A</code> 按 10% 步进估算已用标称寿命，<code>0x0B</code> 代表超出出厂标称擦写估算，<b>不代表立刻损坏</b>；A/B 分别对应 SLC 缓存与主存储区。硬件寄存器不直接上报物理颗粒，仅对公开手册已知型号提供 <code>TLC / MLC</code> 参考标注。</p>
         </article>
         <article class="explain-item">
-          <h3>pre_eol_info（预寿命预警）</h3>
-          <p class="muted">三级预警：<code>0x01</code> 正常（0~80%）、<code>0x02</code> 警告（80~90%）、<code>0x03</code> 紧急（90~100%）。部分主控在 <code>life_time</code> 超限后仍可能报告正常，请优先参考磨损曲线。</p>
+          <h3>pre_eol_info（官方备用块状态）</h3>
+          <p class="muted">固件独立报告备用闪存块余量：<code>0x01</code> 正常（已用 0~80%）、<code>0x02</code> 预警（80~90%）、<code>0x03</code> 紧急（≥90%，原生 eMMC 仅此触发高危）。即便 <code>life_time</code> 达 <code>0x0B</code>，只要备用块仍正常通常仍可继续运行；照片与文件存放在独立存储池中。</p>
         </article>
         <article class="explain-item">
-          <h3>长期日均寿命预估</h3>
-          <p class="muted">系统按自然日持久化记录真实写入量，主预估优先采用近 7 天/30 天稳健日均（过滤单日极端备份尖峰），不再随瞬时写入剧烈跳动；持续监测跨过真实磨损档位后还可自动实测校准。</p>
+          <h3>寿命估算、耐写基准与 ext4 建盘天数</h3>
+          <p class="muted">「剩余寿命年限估算」<b>默认关闭</b>，可在「设置 → 监测告警」阅读 20 秒说明后开启（无长期基线须满 24h 解锁，并自动平滑单日系统更新尖峰）；开启后按已折算写放大（WAF）的 <code>500×~3000×</code> 基准参考。<code>/sys/fs/ext4</code> 历史累计中的「分区建盘天数」取自超级块 <code>s_mkfs_time</code>（格式化或出厂系统镜像构建时间），可能早于设备购机或激活日期，不代表通电时长。</p>
         </article>
         <article class="explain-item">
-          <h3>硬件 SMART、桥接 eMMC 与只读安全</h3>
-          <p class="muted">自动兼容原生 <code>mmcblk*</code> eMMC、经 BayHub PCIe-NVMe 桥接的双 eMMC（如极空间 Z423）以及无 eMMC 机型的 NVMe/SATA 系统盘；固态盘结合已用寿命百分比与累计写入推算剩余年限，机械盘默认开启休眠避让（<code>-n standby</code>）。</p>
+          <h3>分盘排行、物理盘保护与风扇 PWM</h3>
+          <p class="muted">写入排行按挂载点与活跃文件自动区分「系统盘」与「用户硬盘」（单进程总写入由内核统一统计）。机械盘默认开启休眠避让（<code>-n standby</code> + 避让 <code>drivetemp</code>），<b>USB 外接盘默认跳过 SMART 轮询</b>以防硬盘盒超时掉盘（单盘超时自动熔断 24h，均可在「设置 → 监测告警」调整）；风扇按内核 <code>hwmon</code> 真实 PWM 占空比评级，全程严格只读。</p>
         </article>
       </div>
     </div>
   </section>
 
   <footer class="page-footer muted mini">
-    <span>NasVital（EmmcGuard）</span>
+    <span>NasVital 系统硬件监测面板</span>
     <span aria-hidden="true">·</span>
     <span>版本 <span id="verText">—</span></span>
     <span aria-hidden="true">·</span>
@@ -602,11 +988,6 @@
     <button class="footer-link-btn" id="donateFooterBtn" type="button">赞赏支持</button>
   </footer>
 </main>
-
-<button class="donate-fab" id="donateFab" type="button" aria-label="打开赞赏支持弹窗" title="请作者喝杯咖啡">
-  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10.1-9.1C.4 9 1.6 5.6 4.8 4.6c2-.6 4 .1 5.2 1.8C11.2 4.7 13.2 4 15.2 4.6c3.2 1 4.4 4.4 2.9 7.3C15.5 16.4 12 21 12 21z"/></svg>
-  <span class="donate-fab-label">赞赏支持</span>
-</button>
 
 <!-- 首次部署同意与免责声明弹窗 -->
 <dialog class="consent-dialog" id="consentModal" aria-labelledby="consentTitle" closedby="none">
@@ -619,7 +1000,7 @@
       <div class="consent-badge-row">
         <span class="status-badge warn" id="consentStatusPill">首次部署必读声明</span>
       </div>
-      <h2 class="modal-title" id="consentTitle">NasVital · EmmcGuard 使用与免责声明</h2>
+      <h2 class="modal-title" id="consentTitle">NasVital 使用与免责声明</h2>
       <p class="consent-lead">在继续查看和使用本监控面板前，请仔细阅读并确认以下条款：</p>
     </div>
 
@@ -633,8 +1014,8 @@
         本面板输出的全部寄存器读数（含 <code>life_time</code>、<code>pre_eol_info</code>）、物理硬盘 SMART 读数及「剩余预估可用时长」，均<strong>不能作为</strong>设备厂商保修（RMA）、退换货申请、第三方售后仲裁、质量纠纷举证或商业索赔的依据，硬件问题请一律以厂商官方检测工具及售后准则为准。
       </li>
       <li>
-        <strong>动态寿命推算存在物理误差：</strong>
-        「剩余预估可用时长」系根据用户自选的参考擦写倍率、累计日写入量与当前瞬时写入速率实时动态计算；不同闪存体质、写放大倍率（WAF）、垃圾回收机制、突发业务写入与温度环境均会导致实际可用年限显著偏离估算值。
+        <strong>动态寿命推算与分区建盘说明：</strong>
+        「剩余预估可用时长」默认关闭，开启后系根据耐写基准、长期日均写入及可选 ext4 / SMART 损耗统计保守推算，颗粒体质、写放大（WAF）与突发写入都会带来显著偏差；面板中的「ext4 分区建盘天数」取自文件系统超级块 <code>s_mkfs_time</code>（分区格式化或出厂系统镜像构建时间），可能早于设备购买或首次激活日期。
       </li>
       <li>
         <strong>只读采集与风险自负声明：</strong>
@@ -662,10 +1043,10 @@
     </form>
     <h2 class="modal-title" id="donateTitle">赞赏支持</h2>
     <div class="donate-tabs" role="tablist" aria-label="收款方式">
-      <button class="donate-tab active" type="button" role="tab" aria-selected="true" data-donate-tab="wechat">微信赞赏</button>
-      <button class="donate-tab" type="button" role="tab" aria-selected="false" data-donate-tab="alipay">支付宝</button>
+      <button class="donate-tab active" id="donateTabWechat" type="button" role="tab" aria-selected="true" aria-controls="donateQrPanel" data-donate-tab="wechat">微信赞赏</button>
+      <button class="donate-tab" id="donateTabAlipay" type="button" role="tab" aria-selected="false" aria-controls="donateQrPanel" data-donate-tab="alipay">支付宝</button>
     </div>
-    <div class="donate-qr-plate">
+    <div class="donate-qr-plate" id="donateQrPanel" role="tabpanel" aria-labelledby="donateTabWechat">
       <img id="donateQr" src="assets/img/donation/wechat-6uos.jpg" width="240" height="234" alt="微信赞赏二维码">
     </div>
     <p class="donate-hint">如果这个面板帮你早一步发现了问题，欢迎请作者喝杯咖啡</p>
@@ -679,156 +1060,331 @@
       <button class="modal-close" type="submit" aria-label="关闭设置弹窗">✕</button>
     </form>
     <div class="modal-head-stack">
-      <h2 class="modal-title" id="settingsTitle">面板参数与阈值设置</h2>
-      <p class="modal-sub">配置保存至 NAS 持久化目录 <code>/data/settings.json</code>，跨设备自动同步。</p>
+      <h2 class="modal-title" id="settingsTitle">面板设置</h2>
+      <p class="modal-sub">按类别管理安全防护、监测告警、存储性能与报告脱敏，修改后跨设备同步。</p>
     </div>
 
-    <form id="settingsForm" class="settings-form">
-      <div class="settings-section">
-        <span class="settings-group-title">寿命与写入参考</span>
-        <label class="setting-row" for="setEndurance">
-          <span class="setting-label">
-            <strong>eMMC 默认耐写基准</strong>
-            <small>未触发实测磨损校准前用于推算理论可写总额</small>
-          </span>
-          <select id="setEndurance" class="setting-input">
-            <option value="500">500× TLC 颗粒</option>
-            <option value="1000">1000× 标准基准</option>
-            <option value="3000">3000× MLC 颗粒</option>
-          </select>
-        </label>
+    <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="设置分类">
+      <button class="settings-tab" type="button" role="tab" id="settingsTabSecurity" data-settings-tab="security" aria-selected="true" aria-controls="settingsPaneSecurity">
+        <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>访问安全</span>
+      </button>
+      <button class="settings-tab" type="button" role="tab" id="settingsTabMonitor" data-settings-tab="monitor" aria-selected="false" aria-controls="settingsPaneMonitor">
+        <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+        <span>监测告警</span>
+      </button>
+      <button class="settings-tab" type="button" role="tab" id="settingsTabStorage" data-settings-tab="storage" aria-selected="false" aria-controls="settingsPaneStorage">
+        <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+        <span>存储性能</span>
+      </button>
+      <button class="settings-tab" type="button" role="tab" id="settingsTabReport" data-settings-tab="report" aria-selected="false" aria-controls="settingsPaneReport">
+        <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        <span>体检报告</span>
+      </button>
+    </div>
 
-        <label class="setting-row" for="setSpikeMult">
-          <span class="setting-label">
-            <strong>异常高写日尖峰倍率</strong>
-            <small>单日写入超过 30 天均值该倍数时在柱状图高亮标黄</small>
-          </span>
-          <input id="setSpikeMult" class="setting-input num" type="number" min="1.5" max="10" step="0.5" value="2.5">
-        </label>
+    <!-- 分类 1：访问安全（独立于设置表单，避免隐藏输入触发 HTML5 校验拦截或回车误提交） -->
+    <div class="settings-pane" id="settingsPaneSecurity" role="tabpanel" aria-labelledby="settingsTabSecurity">
+        <div class="settings-section" id="authSettingsSection">
+          <div class="settings-group-head">
+            <span class="settings-group-title">密码登录与会话安全</span>
+            <span class="mini-pill" id="authSettingStatePill">未开启</span>
+          </div>
 
-        <label class="setting-row" for="setDailyWarnGB">
-          <span class="setting-label">
-            <strong>单日高写提示线（GB/天）</strong>
-            <small>单日写入达到该值也会在柱状图提示排查原因</small>
-          </span>
-          <input id="setDailyWarnGB" class="setting-input num" type="number" min="1" max="2000" step="1" value="20">
-        </label>
-      </div>
+          <label class="setting-row switch-row" for="setAuthEnabled">
+            <span class="setting-label">
+              <strong>开启密码登录访问防护</strong>
+              <small>反代公网访问强烈建议保持开启；密码仅以加密哈希存于本地</small>
+            </span>
+            <input id="setAuthEnabled" class="native-switch" type="checkbox" switch>
+          </label>
 
-      <div class="settings-section">
-        <span class="settings-group-title">物理硬盘体检</span>
-        <label class="setting-row" for="setTempHDD">
-          <span class="setting-label">
-            <strong>机械 / SATA 盘高温关注线（°C）</strong>
-            <small>超过该温度标记关注，高于此值 +10°C 标记高危</small>
-          </span>
-          <input id="setTempHDD" class="setting-input num" type="number" min="35" max="70" step="1" value="52">
-        </label>
+          <div class="auth-account-card" id="authSettingToolbar" hidden>
+            <div class="auth-account-info">
+              <span class="auth-account-avatar" aria-hidden="true">
+                <svg class="i sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <div class="auth-account-text">
+                <strong class="auth-setting-user-meta" id="authSettingUserMeta">—</strong>
+                <small>当前管理员账号</small>
+              </div>
+            </div>
+            <div class="auth-toolbar-btns">
+              <button class="icon-mini-btn" type="button" id="authRevokeAllBtn" title="重置会话密钥并立即下线其他全部已登录浏览器">下线其他设备</button>
+              <button class="primary-btn sm auth-edit-btn" type="button" id="authEditCredsBtn" aria-expanded="false">
+                <svg class="i xs" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+                <span>修改用户名 / 密码</span>
+              </button>
+            </div>
+          </div>
 
-        <label class="setting-row" for="setTempNVMe">
-          <span class="setting-label">
-            <strong>NVMe 固态盘高温关注线（°C）</strong>
-            <small>超过该温度标记关注，高于此值 +10°C 标记高危</small>
-          </span>
-          <input id="setTempNVMe" class="setting-input num" type="number" min="45" max="85" step="1" value="65">
-        </label>
+          <div class="auth-setting-drawer" id="authSettingDrawer" hidden>
+            <p class="auth-drawer-note" id="authDrawerNote"></p>
 
-        <label class="setting-row switch-row" for="setStandby">
-          <span class="setting-label">
-            <strong>机械盘休眠避让（-n standby）</strong>
-            <small>开启后跳过正在休眠的机械硬盘，避免频繁唤醒盘体</small>
-          </span>
-          <input id="setStandby" class="native-switch" type="checkbox" switch checked>
-        </label>
-      </div>
+            <div class="auth-drawer-field" id="authCurPwRow" hidden>
+              <label for="setAuthCurPw">当前密码（验证本人操作）</label>
+              <div class="auth-pw-wrap">
+                <input class="auth-input sm has-eye" id="setAuthCurPw" type="password" autocomplete="current-password" placeholder="请输入当前登录密码">
+                <button class="pw-eye-btn sm" type="button" data-toggle-pw="setAuthCurPw" aria-label="显示或隐藏当前密码" aria-pressed="false">
+                  <svg class="i sm eye-show" aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="i sm eye-hide" aria-hidden="true" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                </button>
+              </div>
+            </div>
 
-      <div class="settings-section">
-        <span class="settings-group-title">数据保存与轻量化运行</span>
-        <label class="setting-row" for="setRetentionDays">
-          <span class="setting-label">
-            <strong>历史监测数据保存时长</strong>
-            <small>统一控制 eMMC 磨损、全盘每日写入及物理盘 SMART 快照保留天数，超期自动裁剪</small>
-          </span>
-          <select id="setRetentionDays" class="setting-input">
-            <option value="30">30 天</option>
-            <option value="90">90 天</option>
-            <option value="180" selected>180 天（推荐）</option>
-            <option value="365">365 天（1 年）</option>
-          </select>
-        </label>
+            <div class="auth-drawer-grid" id="authNewCredsRow" hidden>
+              <div class="auth-drawer-field">
+                <label for="setAuthNewUser">登录用户名</label>
+                <input class="auth-input sm" id="setAuthNewUser" type="text" autocomplete="username" spellcheck="false" autocorrect="off" autocapitalize="none" maxlength="32" placeholder="例如 admin">
+              </div>
+              <div class="auth-drawer-field">
+                <div class="auth-label-row">
+                  <label for="setAuthNewPw">登录密码（8 位+）</label>
+                  <button class="auth-gen-btn" type="button" data-gen-pw="setAuthNewPw">随机生成</button>
+                </div>
+                <div class="auth-pw-wrap">
+                  <input class="auth-input sm has-eye" id="setAuthNewPw" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="留空表示不改密码">
+                  <button class="pw-eye-btn sm" type="button" data-toggle-pw="setAuthNewPw" aria-label="显示或隐藏新密码" aria-pressed="false">
+                    <svg class="i sm eye-show" aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <svg class="i sm eye-hide" aria-hidden="true" viewBox="0 0 24 24" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
 
-        <label class="setting-row" for="setFlushMin">
-          <span class="setting-label">
-            <strong>历史落盘合并周期</strong>
-            <small>减少工具自身写盘频次；容器优雅停止时会自动强制落盘不丢数</small>
-          </span>
-          <select id="setFlushMin" class="setting-input">
-            <option value="5" selected>每 5 分钟</option>
-            <option value="15">每 15 分钟</option>
-            <option value="30">每 30 分钟</option>
-          </select>
-        </label>
+            <div class="auth-drawer-foot">
+              <span class="settings-status" id="authConfigStatus" role="status"></span>
+              <div class="auth-drawer-btns">
+                <button class="icon-mini-btn" type="button" id="authCancelEditBtn">取消</button>
+                <button class="primary-btn sm" type="button" id="authSaveBtn">应用安全设置</button>
+              </div>
+            </div>
+          </div>
 
-        <label class="setting-row switch-row" for="setIdlePowerSave">
-          <span class="setting-label">
-            <strong>无人访问自动降频省电</strong>
-            <small>关闭页面超 30 秒自动暂停进程扫描与高频曲线，防空转耗电和内存堆积</small>
-          </span>
-          <input id="setIdlePowerSave" class="native-switch" type="checkbox" switch checked>
-        </label>
-
-        <label class="setting-row switch-row" for="setEnableProcessIO">
-          <span class="setting-label">
-            <strong>开启进程写入排行追踪（iotop）</strong>
-            <small>用于揪出写盘最多的进程/容器及活跃文件；超低配 ARM 机型可按需关闭</small>
-          </span>
-          <input id="setEnableProcessIO" class="native-switch" type="checkbox" switch checked>
-        </label>
-
-        <label class="setting-row switch-row" for="setQuietAccessLog">
-          <span class="setting-label">
-            <strong>静默常规轮询访问日志</strong>
-            <small>仅记录异常报错与关键操作，避免 Docker 容器日志刷写磨损系统盘</small>
-          </span>
-          <input id="setQuietAccessLog" class="native-switch" type="checkbox" switch checked>
-        </label>
-      </div>
-
-      <div class="settings-section">
-        <span class="settings-group-title">脱敏体检报告默认选项</span>
-        <label class="setting-row switch-row" for="setMaskHost">
-          <span class="setting-label">
-            <strong>默认隐藏 NAS 主机名</strong>
-            <small>生成分享海报与文本报告时自动隐去设备主机名</small>
-          </span>
-          <input id="setMaskHost" class="native-switch" type="checkbox" switch checked>
-        </label>
-
-        <label class="setting-row switch-row" for="setMaskModel">
-          <span class="setting-label">
-            <strong>隐藏硬盘型号尾段编号</strong>
-            <small>适合发公开论坛求助时进一步减少硬件指纹暴露</small>
-          </span>
-          <input id="setMaskModel" class="native-switch" type="checkbox" switch>
-        </label>
-      </div>
-
-      <div class="runtime-diag-box" id="runtimeDiagBox">
-        <div class="runtime-diag-top">
-          <span class="runtime-diag-title">轻量运行自检</span>
-          <button class="icon-mini-btn" type="button" id="pruneNowBtn" title="立即按保存时长裁剪过期数据并释放内存">立即清理过期数据</button>
+          <div class="auth-audit-box" id="authAuditBox" hidden>
+            <div class="auth-audit-head">
+              <span class="auth-audit-title">近期安全登录日志</span>
+              <span class="auth-audit-summary" id="authAuditSummary"></span>
+            </div>
+            <ul class="auth-audit-list" id="authAuditList"></ul>
+          </div>
         </div>
-        <div class="runtime-diag-stats" id="runtimeDiagStats">读取程序占用中…</div>
+      </div>
+
+    <form id="settingsForm" class="settings-form" novalidate>
+      <!-- 分类 2：监测告警（寿命估算 + 写入提示 + 硬盘温度与休眠） -->
+      <div class="settings-pane" id="settingsPaneMonitor" role="tabpanel" aria-labelledby="settingsTabMonitor" hidden>
+        <div class="settings-section">
+          <span class="settings-group-title">系统盘寿命估算</span>
+          <label class="setting-row switch-row" for="setShowLifespan">
+            <span class="setting-label">
+              <strong>显示剩余寿命年限估算（参考功能）</strong>
+              <small>默认关闭；开启需先阅读 20 秒说明，无长期历史基线时须满 24 小时解锁，自动平滑过滤单日更新尖峰</small>
+            </span>
+            <input id="setShowLifespan" class="native-switch" type="checkbox" switch>
+          </label>
+
+          <label class="setting-row" id="setEnduranceRow" for="setEndurance">
+            <span class="setting-label">
+              <strong>系统盘主机等效耐写基准</strong>
+              <small id="setEnduranceHint">仅在开启上方「显示剩余寿命年限估算」后生效（已折算 WAF）</small>
+            </span>
+            <select id="setEndurance" class="setting-input">
+              <option value="500">500× 严苛随机写</option>
+              <option value="1000">1000× 保守基准（推荐）</option>
+              <option value="1500">1500× 主流 TLC</option>
+              <option value="3000">3000× 工业级 / MLC</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-section">
+          <span class="settings-group-title">写入异常与硬盘温控阈值</span>
+          <div class="setting-compact-grid">
+            <label class="setting-compact-cell" for="setSpikeMult">
+              <strong>高写尖峰倍率</strong>
+              <small>超 30 天均值该倍数橙色高亮</small>
+              <input id="setSpikeMult" class="setting-input num full" type="number" min="1.5" max="10" step="0.5" value="2.5">
+            </label>
+            <label class="setting-compact-cell" for="setDailyWarnGB">
+              <strong>单日高写提示线（GB）</strong>
+              <small>eMMC 系统盘单日达此值橙色高亮</small>
+              <input id="setDailyWarnGB" class="setting-input num full" type="number" min="1" max="2000" step="1" value="20">
+            </label>
+            <label class="setting-compact-cell" for="setTempHDD">
+              <strong>机械 / SATA 高温线（°C）</strong>
+              <small>超此值关注，+10°C 高危</small>
+              <input id="setTempHDD" class="setting-input num full" type="number" min="35" max="70" step="1" value="52">
+            </label>
+            <label class="setting-compact-cell" for="setTempNVMe">
+              <strong>NVMe 固态高温线（°C）</strong>
+              <small>超此值关注，+10°C 高危</small>
+              <input id="setTempNVMe" class="setting-input num full" type="number" min="45" max="85" step="1" value="65">
+            </label>
+          </div>
+
+          <label class="setting-row switch-row" for="setStandby">
+            <span class="setting-label">
+              <strong>机械盘休眠避让（-n standby）</strong>
+              <small>跳过正在休眠的机械硬盘并避让 drivetemp，避免误唤醒盘体</small>
+            </span>
+            <input id="setStandby" class="native-switch" type="checkbox" switch checked>
+          </label>
+
+          <label class="setting-row switch-row" for="setSkipUSBSmart">
+            <span class="setting-label">
+              <strong>跳过 USB 外接盘 SMART 轮询（推荐）</strong>
+              <small>默认开启，防部分 USB 硬盘盒被 SMART 命令打超时复位；仍保留容量与实时读写</small>
+            </span>
+            <input id="setSkipUSBSmart" class="native-switch" type="checkbox" switch checked>
+          </label>
+
+          <label class="setting-row" for="setSmartExcludeDisks">
+            <span class="setting-label">
+              <strong>排除 SMART 轮询磁盘（可选）</strong>
+              <small>逗号分隔盘符、型号或 VID:PID（如 sda, Extreme 55AE），命中磁盘永不发 smartctl</small>
+            </span>
+            <input id="setSmartExcludeDisks" class="setting-input wide" type="text" autocomplete="off" spellcheck="false" placeholder="如 sda, Extreme 55AE">
+          </label>
+        </div>
+      </div>
+
+      <!-- 分类 3：存储与轻量化运行 -->
+      <div class="settings-pane" id="settingsPaneStorage" role="tabpanel" aria-labelledby="settingsTabStorage" hidden>
+        <div class="settings-section">
+          <span class="settings-group-title">历史保留与写盘保护</span>
+          <div class="setting-compact-grid">
+            <label class="setting-compact-cell" for="setRetentionDays">
+              <strong>历史监测数据保存时长</strong>
+              <small>超期自动裁剪释放空间</small>
+              <select id="setRetentionDays" class="setting-input full">
+                <option value="30">30 天</option>
+                <option value="90">90 天</option>
+                <option value="180" selected>180 天（推荐）</option>
+                <option value="365">365 天（1 年）</option>
+              </select>
+            </label>
+            <label class="setting-compact-cell" for="setFlushMin">
+              <strong>历史落盘合并周期</strong>
+              <small>减少自身写盘，停机自动刷盘</small>
+              <select id="setFlushMin" class="setting-input full">
+                <option value="5" selected>每 5 分钟</option>
+                <option value="15">每 15 分钟</option>
+                <option value="30">每 30 分钟</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="setting-row switch-row" for="setIdlePowerSave">
+            <span class="setting-label">
+              <strong>无人访问自动降频省电</strong>
+              <small>关闭页面超 30 秒降低刷新并暂停句柄遍历，减少空转功耗</small>
+            </span>
+            <input id="setIdlePowerSave" class="native-switch" type="checkbox" switch checked>
+          </label>
+
+          <label class="setting-row switch-row" for="setEnableProcessIO">
+            <span class="setting-label">
+              <strong>开启进程写入排行追踪（iotop）</strong>
+              <small>定位写盘最多的进程/容器及活跃文件；低配 ARM 机型可按需关闭</small>
+            </span>
+            <input id="setEnableProcessIO" class="native-switch" type="checkbox" switch checked>
+          </label>
+
+          <label class="setting-row switch-row" for="setQuietAccessLog">
+            <span class="setting-label">
+              <strong>静默常规轮询访问日志</strong>
+              <small>仅记录异常与关键操作，避免容器日志刷写磨损系统盘</small>
+            </span>
+            <input id="setQuietAccessLog" class="native-switch" type="checkbox" switch checked>
+          </label>
+        </div>
+
+        <div class="runtime-diag-box" id="runtimeDiagBox">
+          <div class="runtime-diag-top">
+            <span class="runtime-diag-title">轻量运行自检</span>
+            <button class="icon-mini-btn" type="button" id="pruneNowBtn" title="立即按保存时长裁剪过期数据并释放内存">立即清理过期数据</button>
+          </div>
+          <div class="runtime-diag-stats" id="runtimeDiagStats">读取程序占用中…</div>
+        </div>
+      </div>
+
+      <!-- 分类 4：体检报告脱敏 -->
+      <div class="settings-pane" id="settingsPaneReport" role="tabpanel" aria-labelledby="settingsTabReport" hidden>
+        <div class="settings-section">
+          <span class="settings-group-title">脱敏体检报告与长图海报默认值</span>
+          <label class="setting-row switch-row" for="setMaskHost">
+            <span class="setting-label">
+              <strong>默认隐藏 NAS 主机名</strong>
+              <small>生成手机长图海报与 Markdown 报告时自动隐去设备主机名</small>
+            </span>
+            <input id="setMaskHost" class="native-switch" type="checkbox" switch checked>
+          </label>
+
+          <label class="setting-row switch-row" for="setMaskModel">
+            <span class="setting-label">
+              <strong>默认隐藏硬盘型号尾段编号</strong>
+              <small>导出报告时隐去型号尾段，减少硬件指纹暴露</small>
+            </span>
+            <input id="setMaskModel" class="native-switch" type="checkbox" switch checked>
+          </label>
+        </div>
+
+        <div class="settings-info-card">
+          <strong>隐私脱敏保障</strong>
+          <p>无论是否勾选上述选项，导出体检报告与长图海报时均会<strong>强制自动隐去</strong>内网 IP、MAC 地址、个人账号/手机号路径与硬盘序列号；所有监测记录仅存于你本地映射的 <code>/data</code> 目录中，零云端上传。</p>
+        </div>
       </div>
 
       <div class="settings-foot">
         <span class="settings-status" id="settingsStatus" role="status"></span>
-        <div class="settings-actions">
+        <div class="settings-actions" id="settingsActionsRow" hidden>
           <button class="hdr-btn" type="button" id="settingsResetBtn">恢复默认</button>
           <button class="primary-btn" type="submit" id="settingsSaveBtn">保存配置</button>
         </div>
       </div>
     </form>
+  </div>
+</dialog>
+
+<!-- 开启剩余寿命年限估算前的大白话确认弹窗 -->
+<dialog class="lifespan-confirm-dialog" id="lifespanConfirmModal" aria-labelledby="lifespanConfirmTitle" closedby="any">
+  <div class="modal-card lifespan-confirm-card">
+    <form method="dialog" class="modal-close-form">
+      <button class="modal-close" type="submit" aria-label="取消并关闭提示">✕</button>
+    </form>
+
+    <div class="consent-header">
+      <div class="consent-badge-row">
+        <span class="status-badge warn">开启前先看几句大白话</span>
+      </div>
+      <h2 class="modal-title" id="lifespanConfirmTitle">确认开启「剩余寿命年限估算」？</h2>
+      <p class="consent-lead">为了避免这个数字引发焦虑，开启前先把算法和局限用大白话讲清楚：</p>
+    </div>
+
+    <ol class="lifespan-confirm-list">
+      <li>
+        <strong>把它当成汽车的「表显动态续航」，别当成「报废倒计时」</strong>
+        <span>它的算法其实很简单，就是用“保守估算的剩余可写量 ÷ 你的日均写入量”。如果刚装好面板，或者这几天你刚好在折腾 Docker、扫相册、更新系统，写入量一时偏高，算出来的年限就会显得特别短，并不代表机器快坏了。</span>
+      </li>
+      <li>
+        <strong>满 1 天解锁基线，监测越久越准确</strong>
+        <span>刚装好面板时若缺少足够长的 ext4 / SMART 历史写入基线，<strong>须先连续监测满 24 小时才会解锁年限推算</strong>（杜绝几分钟装机流量外推误判）；首两周会自动融合长期历史基线并平滑过滤单日系统更新高写尖峰，建议连续运行 1～2 周以上参考。</span>
+      </li>
+      <li>
+        <strong>默认按「保守下限」算，真正该看的是官方备用块（EOL）</strong>
+        <span>系统盘（eMMC / 固态硬盘）本身不会上报“精确还能写多少 TB”，面板默认按偏保守的标准推算（类似油表提前亮灯）。只要官方备用块（eMMC 的 <strong>EOL 0x01</strong> 或 SSD 可用备用块）仍正常，芯片内部替补空间就很充足；就算显示超标称，也不等于明天就会坏。</span>
+      </li>
+      <li>
+        <strong>你的照片和文件都在独立硬盘里，随时可以关掉</strong>
+        <span>系统盘仅用于承载系统与运行环境，电影、照片和重要资料存在独立的机械盘 / SSD 存储池中；所有推算仅作日常运维参考，不作为专业检测结论或厂商售后依据，之后随时可以在「设置」里一键关闭。</span>
+      </li>
+    </ol>
+
+    <div class="lifespan-confirm-actions">
+      <button class="hdr-btn" type="button" id="lifespanConfirmCancelBtn">暂不开启</button>
+      <button class="primary-btn" type="button" id="lifespanConfirmOkBtn" disabled>请先仔细阅读说明（20s）</button>
+    </div>
   </div>
 </dialog>
 
@@ -841,13 +1397,13 @@
 
     <div class="modal-head-stack">
       <h2 class="modal-title" id="reportTitle">脱敏硬件体检报告</h2>
-      <p class="modal-sub">已自动隐去内网 IP、个人账号/手机号路径与磁盘序列号，适合发朋友圈、群聊或论坛求助。</p>
+      <p class="modal-sub">已自动隐去 IP/IPv6、MAC、个人账号/手机号路径与磁盘序列号，适合发朋友圈、群聊或论坛求助。</p>
     </div>
 
     <div class="report-toolbar">
       <div class="seg-group" role="tablist" aria-label="报告导出形式">
-        <button class="seg-btn" type="button" role="tab" id="reportTabPoster" data-report-tab="poster" aria-selected="true" aria-pressed="true">手机长图海报</button>
-        <button class="seg-btn" type="button" role="tab" id="reportTabText" data-report-tab="text" aria-selected="false" aria-pressed="false">Markdown / JSON</button>
+        <button class="seg-btn" type="button" role="tab" id="reportTabPoster" data-report-tab="poster" aria-selected="true" aria-controls="reportPosterPane">手机长图海报</button>
+        <button class="seg-btn" type="button" role="tab" id="reportTabText" data-report-tab="text" aria-selected="false" aria-controls="reportTextPane">Markdown / JSON</button>
       </div>
 
       <div class="report-options">
@@ -860,14 +1416,14 @@
           <span>隐藏主机名</span>
         </label>
         <label class="inline-switch-label" for="reportMaskModelCheck">
-          <input id="reportMaskModelCheck" class="native-switch sm" type="checkbox" switch>
+          <input id="reportMaskModelCheck" class="native-switch sm" type="checkbox" switch checked>
           <span>隐藏型号尾号</span>
         </label>
       </div>
     </div>
 
     <!-- 视图 1：手机长图海报预览与下载 -->
-    <div id="reportPosterPane" class="report-pane">
+    <div id="reportPosterPane" class="report-pane" role="tabpanel" aria-labelledby="reportTabPoster">
       <div class="poster-stage" id="posterStage">
         <div class="poster-phone-frame">
           <canvas id="reportPosterCanvas" class="poster-canvas" aria-label="NAS 硬件健康体检手机长图海报预览"></canvas>
@@ -883,7 +1439,7 @@
     </div>
 
     <!-- 视图 2：脱敏 Markdown & JSON -->
-    <div id="reportTextPane" class="report-pane" hidden>
+    <div id="reportTextPane" class="report-pane" role="tabpanel" aria-labelledby="reportTabText" hidden>
       <pre class="report-pre"><code id="reportMarkdownCode">正在生成脱敏体检报告…</code></pre>
       <div class="report-action-bar">
         <span class="report-feedback" id="textCopyFeedback" role="status"></span>
@@ -898,6 +1454,7 @@
 </dialog>
 
 <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
+<div class="cockpit-tip" id="cockpitTip" role="tooltip" hidden></div>
 
 <script src="assets/js/report-poster.js"></script>
 <script src="assets/js/app.js"></script>
