@@ -224,7 +224,9 @@ func diskSMARTToSystemDeviceWithSettings(d health.DiskSMART, kind, role, transpo
 
 	if d.Available {
 		if isNVMeBridged || kind == "nvme_sys" {
-			dev.RawPreEOL = fmt.Sprintf("0x%02x", d.CriticalWarning)
+			if d.Readings().CriticalWarning != nil {
+				dev.RawPreEOL = fmt.Sprintf("0x%02x", d.CriticalWarning)
+			}
 		} else if d.SMARTPassed != nil {
 			if *d.SMARTPassed {
 				dev.RawPreEOL = "PASSED"
@@ -337,8 +339,8 @@ func diskSMARTToSystemDeviceWithSettings(d health.DiskSMART, kind, role, transpo
 		case "breaker_unsupported", "unsupported":
 			reasonPrefix = kindCN + "不支持 SMART 透传"
 		}
-		if !showLifespanEstimate {
-			lvl := "ok"
+		if !showLifespanEstimate || dev.SizeBytes <= 0 {
+			lvl := "unknown"
 			lvlLabel := "ext4 实测追踪"
 			if d.SkipReason == "breaker_timeout" {
 				lvl = "warn"

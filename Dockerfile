@@ -3,7 +3,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build
 WORKDIR /src
 COPY . .
-ARG VERSION=0.4.3
+ARG VERSION=0.4.4
 ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT
@@ -12,12 +12,10 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} GOARM=${TA
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /emmcguard ./cmd/emmcguard
 
 FROM alpine:3.24
-ARG VERSION=0.4.3
+ARG VERSION=0.4.4
 RUN apk add --no-cache tzdata smartmontools
 COPY --from=build /emmcguard /usr/bin/emmcguard
 ENV EMMCGUARD_LISTEN=:5000 \
-    EMMCGUARD_SYSROOT=/host/sys \
-    EMMCGUARD_PROCROOT=/host/proc \
     EMMCGUARD_DATA=/data
 VOLUME /data
 EXPOSE 5000

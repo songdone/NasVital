@@ -68,6 +68,7 @@ func TestZ423BayHubDualEMMCFullFlow(t *testing.T) {
 
 	// Z423 双 32GB 三星 eMMC（经 BayHub 桥接暴露为 nvme0n1 & nvme0n2）+ 1 块用户 1TB NVMe 数据盘
 	writeTestFile(t, filepath.Join(sysRoot, "block/nvme0n1/size"), "61071360\n")
+	writeTestFile(t, filepath.Join(sysRoot, "block/nvme0n1/dev"), "259:0\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/nvme0n1/device/model"), "BAYHUB Samsung-BJTD4R-0x0003-32GB\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/nvme0n2/size"), "61071360\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/nvme0n2/device/model"), "BAYHUB Samsung-BJTD4R-0x0003-32GB\n")
@@ -227,9 +228,8 @@ func TestZ423BayHubDualEMMCFullFlow(t *testing.T) {
 	// 2. 验证 /api/diskio 能采集 nvme0n1 及其 5 个分区与极空间挂载路径（含 /zspace/applications/logs）
 	s.sampleDiskIO()
 	s.ioMu.Lock()
-	s.ioLastAt = time.Now().Add(-65 * time.Second)
-	s.ioCum["nvme0n1"][0].Time = time.Now().Add(-65 * time.Second)
-	s.ioCum["nvme0n1p5"][0].Time = time.Now().Add(-65 * time.Second)
+	s.ioLastAt = time.Now().Add(-2 * time.Second)
+	s.blockWritesAt = s.ioLastAt
 	s.ioMu.Unlock()
 	setDiskstats(208192, 106144) // +4 MiB on main, +3 MiB on logs partition
 	s.sampleDiskIO()
@@ -245,7 +245,7 @@ func TestZ423BayHubDualEMMCFullFlow(t *testing.T) {
 	foundLogsMount := false
 	foundMainIO := false
 	for _, dev := range ioResp.Devices {
-		if dev.Device == "nvme0n1" && dev.Write24hMiB >= 3.9 && dev.DWPD24h != nil && *dev.DWPD24h > 0 {
+		if dev.Device == "nvme0n1" && dev.Write24hMiB == 4 && dev.SampleWindowSeconds >= 2 && dev.SampleWindowSeconds < 3 && dev.WriteBps > 0 {
 			foundMainIO = true
 		}
 		if dev.Device == "nvme0n1p5" && dev.MountPoint == "/zspace/applications/logs" && dev.Write24hMiB >= 2.9 {
@@ -409,8 +409,10 @@ func TestExt4SuperblockAndZ425BridgedEMMC(t *testing.T) {
 	// 写入真实偏移 1024 的假设备文件供 s_mkfs_time 读取
 	img := make([]byte, 2048)
 	copy(img[1024:1536], sb)
-	if err := os.WriteFile(filepath.Join(devRoot, "sda6"), img, 0o644); err != nil {
-		t.Fatal(err)
+	for _, partition := range []string{"sda5", "sda6", "sda7"} {
+		if err := os.WriteFile(filepath.Join(devRoot, partition), img, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	mounts := map[string]string{

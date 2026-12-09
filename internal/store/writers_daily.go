@@ -21,6 +21,8 @@ type WriterDelta struct {
 	Command         string
 	ActiveFiles     []string // 最近确认的活跃写入文件路径（已脱敏，最多 3 条）
 	HasFileEvidence bool     // Target 是否由真实 FD 或 jbd2 块设备精确判定
+	DateTarget      string   // 本轮实测线索，空值保留旧记录调用方式
+	DateUnknown     bool     // 同组还有无来源线索的写入
 	DeltaBytes      uint64   // 本周期新增写入字节
 	BootTotal       uint64   // 该进程当前从开机/启动以来的内核累计写入
 }
@@ -32,18 +34,20 @@ type WriterDayRecord struct {
 	Container    string   `json:"container,omitempty"`
 	Category     string   `json:"category,omitempty"`
 	Target       string   `json:"target,omitempty"`
+	ScopeUnknown bool     `json:"scope_unknown,omitempty"`
 	Command      string   `json:"command,omitempty"`
 	ActiveFiles  []string `json:"active_files,omitempty"`
 	WrittenBytes uint64   `json:"written_bytes"`
 }
 
-// WriterRankEntry 是多周期写入排行（今日 / 本月 / 总累计）返回给前端的条目。
+// WriterRankEntry 是写入排行返回给前端的条目。
 type WriterRankEntry struct {
 	Key          string   `json:"key"`
 	Name         string   `json:"name"`
 	Container    string   `json:"container,omitempty"`
 	Category     string   `json:"category"`
 	Target       string   `json:"target,omitempty"`
+	ScopeUnknown bool     `json:"scope_unknown,omitempty"`
 	Command      string   `json:"command,omitempty"`
 	ActiveFiles  []string `json:"active_files,omitempty"`
 	PeriodBytes  uint64   `json:"period_write_bytes"`
@@ -57,7 +61,7 @@ type writersDiskFile struct {
 }
 
 // WritersDailyStore 持久化各进程/容器的每日写入与历史总累计写入（/data/writers_daily.json）。
-// 每天仅保留写入量 Top 40，总累计保留 Top 80，严格限制磁盘与内存占用不随运行时间膨胀。
+// 每天保留整体 Top 40 和各来源分组的 Top 10，总累计落盘保留 Top 80。
 type WritersDailyStore struct {
 	mu               sync.Mutex
 	path             string
@@ -221,9 +225,8 @@ func nextRecordTarget(name, cur, next string, curHasFiles, nextHasEvidence bool)
 	return mergeStoredTarget(cur, next)
 }
 
-// Reconcile 在服务启动拿到宿主机真实挂载表后，对从磁盘加载的历史记录做一次性清洗与纠偏：
-// 1. 重新脱敏旧版可能残留的 Command / Container / ActiveFiles，并清除 /run/ 等伪文件系统路径；
-// 2. 依据真实挂载表重新归类携带活跃文件或 jbd2/* 的历史条目，消除旧版误判（如 /zspace/zsrp、dockerd、jbd2/md1-8）。
+// Reconcile 清洗旧版记录中的标签、命令行与文件路径。
+// reclassify 用于修正总累计条目的归属。每日条目始终保留当日记录的归属。
 func (s *WritersDailyStore) Reconcile(
 	sanitizeCmd func(string) string,
 	sanitizeLabel func(string) string,
@@ -275,13 +278,6 @@ func (s *WritersDailyStore) Reconcile(
 				changed = true
 			}
 		}
-		if reclassify != nil {
-			t, hasEv := reclassify(r.Name, r.Command, r.Container, r.ActiveFiles)
-			if hasEv && t != "" && t != "other" && t != r.Target {
-				r.Target = t
-				changed = true
-			}
-		}
 		if r.Name != "" {
 			if nk := r.Name + "|" + r.Container; nk != r.Key {
 				r.Key = nk
@@ -289,12 +285,21 @@ func (s *WritersDailyStore) Reconcile(
 			}
 		}
 	}
-	mergeInto := func(dst map[string]*WriterDayRecord, r *WriterDayRecord) {
+	mergeInto := func(dst map[string]*WriterDayRecord, r *WriterDayRecord, dated bool) {
 		if ex, ok := dst[r.Key]; ok {
 			ex.WrittenBytes += r.WrittenBytes
 			curHasFiles := len(ex.ActiveFiles) > 0
 			rHasFiles := len(r.ActiveFiles) > 0
-			ex.Target = nextRecordTarget(ex.Name, ex.Target, r.Target, curHasFiles, rHasFiles)
+			if dated {
+				ex.ScopeUnknown = WriterScopesFromHint(ex.Target, ex.ScopeUnknown)&WriterScopeUnknown != 0 ||
+					WriterScopesFromHint(r.Target, r.ScopeUnknown)&WriterScopeUnknown != 0
+				ex.Target = mergeStoredTarget(ex.Target, r.Target)
+				if ex.Target == "" {
+					ex.Target = r.Target
+				}
+			} else {
+				ex.Target = nextRecordTarget(ex.Name, ex.Target, r.Target, curHasFiles, rHasFiles)
+			}
 			if ex.Command == "" && r.Command != "" {
 				ex.Command = r.Command
 			}
@@ -309,14 +314,21 @@ func (s *WritersDailyStore) Reconcile(
 	rebuiltTotals := make(map[string]*WriterDayRecord, len(s.totals))
 	for _, r := range s.totals {
 		cleanRec(r)
-		mergeInto(rebuiltTotals, r)
+		if reclassify != nil {
+			t, hasEv := reclassify(r.Name, r.Command, r.Container, r.ActiveFiles)
+			if hasEv && t != "" && t != "other" && t != r.Target {
+				r.Target = t
+				changed = true
+			}
+		}
+		mergeInto(rebuiltTotals, r, false)
 	}
 	s.totals = rebuiltTotals
 	for dt, dm := range s.days {
 		rebuiltDay := make(map[string]*WriterDayRecord, len(dm))
 		for _, r := range dm {
 			cleanRec(r)
-			mergeInto(rebuiltDay, r)
+			mergeInto(rebuiltDay, r, true)
 		}
 		s.days[dt] = rebuiltDay
 	}
@@ -348,6 +360,15 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 		}
 		files := clampFiles(d.ActiveFiles)
 		if d.DeltaBytes > 0 {
+			dateTarget := d.Target
+			dateFiles := files
+			if d.DateTarget != "" {
+				dateTarget = d.DateTarget
+				dateFiles = nil
+				if dateTarget == "unknown" {
+					dateTarget = "other"
+				}
+			}
 			dayMap, ok := s.days[date]
 			if !ok {
 				dayMap = make(map[string]*WriterDayRecord)
@@ -360,9 +381,9 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 					Name:        d.Name,
 					Container:   d.Container,
 					Category:    d.Category,
-					Target:      d.Target,
+					Target:      dateTarget,
 					Command:     d.Command,
-					ActiveFiles: files,
+					ActiveFiles: dateFiles,
 				}
 				dayMap[d.Key] = rec
 			}
@@ -373,9 +394,15 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 			if d.Category != "" {
 				rec.Category = d.Category
 			}
-			rec.Target = nextRecordTarget(d.Name, rec.Target, d.Target, len(rec.ActiveFiles) > 0, d.HasFileEvidence)
-			if len(files) > 0 {
-				rec.ActiveFiles = files
+			if d.DateTarget == "" {
+				rec.Target = nextRecordTarget(d.Name, rec.Target, dateTarget, len(rec.ActiveFiles) > 0, d.HasFileEvidence)
+			} else {
+				scopes := WriterScopesFromHint(rec.Target, rec.ScopeUnknown) | WriterScopesFromHint(dateTarget, d.DateUnknown)
+				rec.Target = mergeStoredTarget(rec.Target, dateTarget)
+				rec.ScopeUnknown = scopes&WriterScopeUnknown != 0
+			}
+			if len(dateFiles) > 0 {
+				rec.ActiveFiles = dateFiles
 			}
 
 			tot, tExists := s.totals[d.Key]
@@ -436,19 +463,6 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 				if len(files) > 0 && !sameStrings(tot.ActiveFiles, files) {
 					tot.ActiveFiles = files
 					changed = true
-				}
-				if dm, ok := s.days[date]; ok {
-					if rec, rok := dm[d.Key]; rok {
-						mt := nextRecordTarget(d.Name, rec.Target, d.Target, len(rec.ActiveFiles) > 0, d.HasFileEvidence)
-						if mt != rec.Target {
-							rec.Target = mt
-							changed = true
-						}
-						if len(files) > 0 && !sameStrings(rec.ActiveFiles, files) {
-							rec.ActiveFiles = files
-							changed = true
-						}
-					}
 				}
 			}
 		}
@@ -528,12 +542,24 @@ func (s *WritersDailyStore) SeedDemo(now time.Time) {
 	_ = s.flushLocked(now)
 }
 
+// TopDate 返回指定日期按写入量排序的整体前 globalLimit 名，以及各来源分组的前 10 名。
+func (s *WritersDailyStore) TopDate(date string, globalLimit int) []WriterRankEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	records := keepDailyWriterLeaders(sortedWriterRecords(s.days[date]), globalLimit)
+	entries := make([]WriterRankEntry, 0, len(records))
+	for i := range records {
+		entry := newWriterRankEntry(&records[i])
+		entry.PeriodBytes = records[i].WrittenBytes
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
 // Top 返回指定周期（"day" | "month" | "total"）的写入排行 Top N。
 // liveBootTotals 允许传入当前实时采到的各聚合键开机总写入，保证「总累计」首日即有完整数据。
 func (s *WritersDailyStore) Top(period string, now time.Time, liveBootTotals map[string]WriterDayRecord, limit int) (entries []WriterRankEntry, periodLabel string, trackedDays int) {
-	if limit <= 0 {
-		limit = 10
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -579,15 +605,8 @@ func (s *WritersDailyStore) Top(period string, now time.Time, liveBootTotals map
 	ensure := func(r *WriterDayRecord) *WriterRankEntry {
 		e, ok := agg[r.Key]
 		if !ok {
-			e = &WriterRankEntry{
-				Key:         r.Key,
-				Name:        r.Name,
-				Container:   r.Container,
-				Category:    r.Category,
-				Target:      r.Target,
-				Command:     r.Command,
-				ActiveFiles: clampFiles(r.ActiveFiles),
-			}
+			entry := newWriterRankEntry(r)
+			e = &entry
 			agg[r.Key] = e
 		}
 		if e.Command == "" && r.Command != "" {
@@ -698,16 +717,36 @@ func (s *WritersDailyStore) Top(period string, now time.Time, liveBootTotals map
 		}
 		out = append(out, *e)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].PeriodBytes != out[j].PeriodBytes {
-			return out[i].PeriodBytes > out[j].PeriodBytes
-		}
-		return out[i].Key < out[j].Key
-	})
-	if len(out) > limit {
-		out = out[:limit]
+	return sortWriterRank(out, limit), periodLabel, trackedDays
+}
+
+func newWriterRankEntry(r *WriterDayRecord) WriterRankEntry {
+	return WriterRankEntry{
+		Key:          r.Key,
+		Name:         r.Name,
+		Container:    r.Container,
+		Category:     r.Category,
+		Target:       r.Target,
+		ScopeUnknown: r.ScopeUnknown,
+		Command:      r.Command,
+		ActiveFiles:  clampFiles(r.ActiveFiles),
 	}
-	return out, periodLabel, trackedDays
+}
+
+func sortWriterRank(entries []WriterRankEntry, limit int) []WriterRankEntry {
+	if limit <= 0 {
+		limit = 10
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].PeriodBytes != entries[j].PeriodBytes {
+			return entries[i].PeriodBytes > entries[j].PeriodBytes
+		}
+		return entries[i].Key < entries[j].Key
+	})
+	if len(entries) > limit {
+		return entries[:limit]
+	}
+	return entries
 }
 
 func (s *WritersDailyStore) Prune() error {
@@ -739,6 +778,31 @@ func (s *WritersDailyStore) maybeFlushLocked(now time.Time) {
 	}
 }
 
+func sortedWriterRecords(records map[string]*WriterDayRecord) []WriterDayRecord {
+	list := make([]WriterDayRecord, 0, len(records))
+	for _, record := range records {
+		if record.WrittenBytes > 0 {
+			list = append(list, *record)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].WrittenBytes != list[j].WrittenBytes {
+			return list[i].WrittenBytes > list[j].WrittenBytes
+		}
+		return list[i].Key < list[j].Key
+	})
+	return list
+}
+
+func keepDailyWriterLeaders(sorted []WriterDayRecord, globalLimit int) []WriterDayRecord {
+	if globalLimit <= 0 {
+		globalLimit = writerScopeLimit
+	}
+	return keepWriterLeaders(sorted, globalLimit, func(record WriterDayRecord) WriterScopes {
+		return WriterScopesFromHint(record.Target, record.ScopeUnknown)
+	})
+}
+
 func (s *WritersDailyStore) flushLocked(now time.Time) error {
 	const (
 		maxPerDay      = 40
@@ -755,60 +819,25 @@ func (s *WritersDailyStore) flushLocked(now time.Time) error {
 		if dt < cutoff {
 			continue
 		}
-		list := make([]WriterDayRecord, 0, len(dm))
-		for _, r := range dm {
-			if r.WrittenBytes > 0 {
-				list = append(list, *r)
-			}
-		}
+		list := sortedWriterRecords(dm)
 		if len(list) == 0 {
 			continue
 		}
-		sort.Slice(list, func(i, j int) bool {
-			if list[i].WrittenBytes != list[j].WrittenBytes {
-				return list[i].WrittenBytes > list[j].WrittenBytes
-			}
-			return list[i].Key < list[j].Key
-		})
-		// 当天内存保留更宽裕上限（256），防止每 5 分钟刷盘把 #41 之后的持续写入进程反复清零；历史日与落盘 JSON 裁剪为 Top 40
-		memLimit := maxPerDay
-		if dt == today {
-			memLimit = maxTodayInMem
-		}
-		if len(list) > memLimit {
-			trimmed := make(map[string]*WriterDayRecord, memLimit)
-			for i := 0; i < memLimit; i++ {
-				cp := list[i]
-				trimmed[cp.Key] = &cp
-			}
-			nextDays[dt] = trimmed
-		} else {
-			kept := make(map[string]*WriterDayRecord, len(list))
-			for i := range list {
-				cp := list[i]
-				kept[cp.Key] = &cp
-			}
-			nextDays[dt] = kept
-		}
-		diskList := list
-		if len(diskList) > maxPerDay {
-			diskList = diskList[:maxPerDay]
-		}
+		diskList := keepDailyWriterLeaders(list, maxPerDay)
 		outDays[dt] = diskList
+		// 当天内存保留更多整体排名条目，避免每次刷盘清零持续写入的进程。
+		keptList := diskList
+		if dt == today {
+			keptList = keepDailyWriterLeaders(list, maxTodayInMem)
+		}
+		kept := make(map[string]*WriterDayRecord, len(keptList))
+		for _, record := range keptList {
+			kept[record.Key] = &record
+		}
+		nextDays[dt] = kept
 	}
 
-	outTotals := make([]WriterDayRecord, 0, len(s.totals))
-	for _, r := range s.totals {
-		if r.WrittenBytes > 0 {
-			outTotals = append(outTotals, *r)
-		}
-	}
-	sort.Slice(outTotals, func(i, j int) bool {
-		if outTotals[i].WrittenBytes != outTotals[j].WrittenBytes {
-			return outTotals[i].WrittenBytes > outTotals[j].WrittenBytes
-		}
-		return outTotals[i].Key < outTotals[j].Key
-	})
+	outTotals := sortedWriterRecords(s.totals)
 	nextTotals := make(map[string]*WriterDayRecord, len(outTotals))
 	totMemLimit := len(outTotals)
 	if totMemLimit > maxTotalsInMem {

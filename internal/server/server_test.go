@@ -14,6 +14,7 @@ import (
 
 	"emmcguard/internal/emmc"
 	"emmcguard/internal/health"
+	"emmcguard/internal/iotop"
 	"emmcguard/internal/store"
 	webui "emmcguard/web"
 )
@@ -303,16 +304,17 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// TestRealModeSampleDiskIO24hAndDWPD 验证真实（非演示）模式下 /proc/diskstats 采样、
-// 1 分钟压缩窗口不会覆盖锚点、24h 写入量与 DWPD 绝不恒为 0、以及容器重启后接续当日累计。
-func TestRealModeSampleDiskIO24hAndDWPD(t *testing.T) {
+// Whole-disk measurements survive an app restart and exclude sampling gaps.
+func TestRealModeSampleDiskIORolling24h(t *testing.T) {
 	sysRoot := t.TempDir()
 	procRoot := t.TempDir()
 	dataDir := t.TempDir()
 
 	// 构造真实 32GB eMMC sysfs（62500000 扇区 = 32,000,000,000 字节）
 	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/size"), "62500000\n")
+	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/dev"), "179:0\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/device/name"), "EMMC32G\n")
+	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/device/cid"), "150100454d4d43333247002020123456\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/device/life_time"), "0x08 0x08\n")
 	writeTestFile(t, filepath.Join(sysRoot, "block/mmcblk0/device/pre_eol_info"), "0x01\n")
 
@@ -349,8 +351,8 @@ func TestRealModeSampleDiskIO24hAndDWPD(t *testing.T) {
 	// Tick 2：模拟 2 秒后写入 +4096 扇区（2 MiB）
 	s.ioMu.Lock()
 	s.ioLastAt = time.Now().Add(-2 * time.Second)
-	s.ioCum["mmcblk0"][0].Time = time.Now().Add(-2 * time.Second)
-	s.ioCum["mmcblk0p1"][0].Time = time.Now().Add(-2 * time.Second)
+	s.blockWritesAt = s.ioLastAt
+	s.ioCum["mmcblk0p1"][0].Time = s.ioLastAt
 	s.ioMu.Unlock()
 	setDiskstats(104096, 52048)
 	s.sampleDiskIO()
@@ -362,10 +364,11 @@ func TestRealModeSampleDiskIO24hAndDWPD(t *testing.T) {
 	setDiskstats(108192, 54096)
 	s.sampleDiskIO()
 
-	// Tick 4：跨过 1 分钟边界后再写 +8192 扇区（总计 16384 扇区 = 8 MiB）
+	// Tick 4 spans a 65-second sampling gap. Only the legacy partition
+	// counter window includes the additional 4 MiB of disk writes.
 	s.ioMu.Lock()
 	s.ioLastAt = time.Now().Add(-65 * time.Second)
-	s.ioCum["mmcblk0"][0].Time = time.Now().Add(-70 * time.Second)
+	s.blockWritesAt = s.ioLastAt
 	s.ioCum["mmcblk0p1"][0].Time = time.Now().Add(-70 * time.Second)
 	s.ioMu.Unlock()
 	setDiskstats(116384, 58192)
@@ -387,18 +390,21 @@ func TestRealModeSampleDiskIO24hAndDWPD(t *testing.T) {
 	}
 	mainDev := resp.Devices[0]
 	partDev := resp.Devices[1]
-	// 16384 扇区 * 512 = 8 MiB
-	if mainDev.Write24hMiB < 7.9 || mainDev.Write24hMiB > 8.1 {
-		t.Fatalf("expected main Write24hMiB ~8.0 MiB, got %.3f MiB", mainDev.Write24hMiB)
+	if mainDev.Write24hMiB != 4 || mainDev.SampleWindowSeconds < 2 || mainDev.SampleWindowSeconds > 5 {
+		t.Fatalf("expected 4 MiB from observed whole-disk intervals, got %+v", mainDev)
 	}
 	if partDev.Write24hMiB < 3.9 || partDev.Write24hMiB > 4.1 {
 		t.Fatalf("expected partition Write24hMiB ~4.0 MiB, got %.3f MiB", partDev.Write24hMiB)
 	}
-	if mainDev.DWPD24h == nil || *mainDev.DWPD24h <= 0 || !mainDev.DWPDExtrapolated {
-		t.Fatalf("expected non-zero extrapolated DWPD24h, got dwpd=%v extrap=%v", mainDev.DWPD24h, mainDev.DWPDExtrapolated)
+	window := httptest.NewRecorder()
+	s.handleWriteWindow(window, httptest.NewRequest(http.MethodGet, "/api/write-window?device=mmcblk0&period=24h", nil))
+	var report store.BlockWriteReport
+	if err := json.Unmarshal(window.Body.Bytes(), &report); window.Code != http.StatusOK || err != nil ||
+		float64(report.Disk.WrittenBytes)/(1024*1024) != mainDev.Write24hMiB || report.Disk.TrackedSeconds != mainDev.SampleWindowSeconds {
+		t.Fatalf("24-hour response disagrees with disk history: status %d, report %+v, error %v", window.Code, report.Disk, err)
 	}
 
-	// 验证落盘后重启容器：新建 Server 仍从 daily_io.json 接续今日 8 MiB 而不归零
+	// The same persisted whole-disk measurements remain after restart.
 	s.Close()
 	s2, err := New(Config{
 		Listen:       ":0",
@@ -423,8 +429,8 @@ func TestRealModeSampleDiskIO24hAndDWPD(t *testing.T) {
 		Devices []diskIODevice `json:"devices"`
 	}
 	_ = json.Unmarshal(rec2.Body.Bytes(), &resp2)
-	if len(resp2.Devices) == 0 || resp2.Devices[0].Write24hMiB < 7.9 {
-		t.Fatalf("expected persisted >=8 MiB after restart, got %+v", resp2.Devices)
+	if len(resp2.Devices) == 0 || resp2.Devices[0].Write24hMiB != mainDev.Write24hMiB || resp2.Devices[0].SampleWindowSeconds != mainDev.SampleWindowSeconds {
+		t.Fatalf("expected the same rolling bytes and coverage after restart, got %+v", resp2.Devices)
 	}
 }
 
@@ -502,6 +508,245 @@ func TestRealModeWritersMultiPeriod(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestWritersDateUsesSavedDailyRecords(t *testing.T) {
+	const testPassword = "date-ranking-test-2026"
+	dataDir := t.TempDir()
+	procRoot := t.TempDir()
+	writeTestFile(t, filepath.Join(procRoot, "1/comm"), "init\n")
+	s, err := New(Config{
+		SysRoot:      t.TempDir(),
+		ProcRoot:     procRoot,
+		DataDir:      dataDir,
+		WebFS:        webui.Files,
+		InitAuthUser: "writer-test",
+		InitAuthPass: testPassword,
+	})
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	defer s.Close()
+
+	now := time.Now().Local()
+	selected := now.AddDate(0, 0, -2)
+	s.writersDaily.RecordDeltas(selected, []store.WriterDelta{
+		{Key: "syncd|backup", Name: "syncd", Container: "backup", Category: "app", Target: "sysdisk", Command: "syncd --old", ActiveFiles: []string{"/var/lib/backup.db"}, HasFileEvidence: true, DeltaBytes: 300},
+		{Key: "jbd2/md1-8|", Name: "jbd2/md1-8", Category: "system", Target: "datadisk", DeltaBytes: 100},
+		{Key: "archiver|", Name: "archiver", Category: "app", Target: "other", DeltaBytes: 100},
+	})
+	s.writersDaily.RecordDeltas(now, []store.WriterDelta{
+		{Key: "syncd|backup", Name: "syncd", Container: "backup", Category: "docker", Target: "datadisk", Command: "syncd --new", ActiveFiles: []string{"/data/backup.db"}, HasFileEvidence: true, DeltaBytes: 800, BootTotal: 12000},
+		{Key: "jbd2/md1-8|", Name: "jbd2/md1-8", Category: "system", Target: "sysdisk", ActiveFiles: []string{"/var/log/journal"}, DeltaBytes: 900},
+		{Key: "new-writer|", Name: "new-writer", Category: "app", Target: "sysdisk", DeltaBytes: 1000},
+	})
+	if err := s.writersDaily.Flush(); err != nil {
+		t.Fatalf("flush writer records: %v", err)
+	}
+	reopened, err := store.OpenWritersDaily(dataDir, 180)
+	if err != nil {
+		t.Fatalf("reopen writer records: %v", err)
+	}
+	s.writersDaily = reopened
+
+	handler := s.Handler()
+	endpoint := "/api/writers?period=date"
+	selectedDate := selected.Format(time.DateOnly)
+	unauth := httptest.NewRecorder()
+	handler.ServeHTTP(unauth, httptest.NewRequest(http.MethodGet, endpoint+"&date="+selectedDate, nil))
+	if unauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated date ranking status = %d, want 401", unauth.Code)
+	}
+
+	login := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(fmt.Sprintf(`{"username":"writer-test","password":%q}`, testPassword)))
+	login.Header.Set("Content-Type", "application/json")
+	loggedIn := httptest.NewRecorder()
+	handler.ServeHTTP(loggedIn, login)
+	cookies := loggedIn.Result().Cookies()
+	if loggedIn.Code != http.StatusOK || len(cookies) == 0 {
+		t.Fatalf("login status = %d: %s", loggedIn.Code, loggedIn.Body.String())
+	}
+	get := func(query string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, endpoint+query, nil)
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+	getSnapshot := func(date string) iotop.Snapshot {
+		t.Helper()
+		rec := get("&date=" + date)
+		var snap iotop.Snapshot
+		if err := json.Unmarshal(rec.Body.Bytes(), &snap); rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("date %s status = %d, decode error = %v: %s", date, rec.Code, err, rec.Body.String())
+		}
+		if snap.Period != "date" || !strings.Contains(snap.PeriodLabel, date) || snap.Writers == nil {
+			t.Fatalf("invalid date snapshot: %+v", snap)
+		}
+		return snap
+	}
+
+	snap := getSnapshot(selectedDate)
+	if !snap.Available || snap.TrackedDays != 1 || len(snap.Writers) != 3 || !strings.Contains(snap.Note, "部分") {
+		t.Fatalf("unexpected date snapshot: %+v", snap)
+	}
+	for i, name := range []string{"syncd", "archiver", "jbd2/md1-8"} {
+		writer := snap.Writers[i]
+		if writer.Name != name || writer.PID != 0 || writer.WriteBytesPerSec != 0 || writer.TotalWriteBytes != 0 {
+			t.Fatalf("unexpected writer at position %d: %+v", i, writer)
+		}
+	}
+	if first := snap.Writers[0]; first.PeriodWriteBytes != 300 || first.Target != "sysdisk" || first.Category != "app" || first.Container != "backup" || first.Command != "syncd --old" || len(first.ActiveFiles) != 1 || first.ActiveFiles[0] != "/var/lib/backup.db" {
+		t.Fatalf("incorrect saved writer metadata: %+v", first)
+	}
+	if journal := snap.Writers[2]; journal.PeriodWriteBytes != 100 || journal.Target != "datadisk" || len(journal.ActiveFiles) != 0 {
+		t.Fatalf("journal writer contains metadata from a different date: %+v", journal)
+	}
+	if len(snap.Mounts) != 0 || len(snap.AllMounts) != 0 {
+		t.Fatalf("unexpected current mount data: %+v", snap)
+	}
+	if today := getSnapshot(now.Format(time.DateOnly)); !today.Available || len(today.Writers) != 3 || today.Writers[0].Name != "new-writer" {
+		t.Fatalf("unexpected current date snapshot: %+v", today)
+	}
+
+	invalidQueries := []string{
+		"", "&date=", "&date=2024-2-09", "&date=2024-02-30", "&date=2024-02-09%20", "&date=0000-01-01",
+		"&date=" + selectedDate + "&date=" + selectedDate,
+		"&date=" + selectedDate + "&date=%GG",
+		"&date=" + now.AddDate(0, 0, 2).Format(time.DateOnly),
+	}
+	for _, query := range invalidQueries {
+		rec := get(query)
+		var payload map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); rec.Code != http.StatusBadRequest || err != nil || payload["error"] == "" {
+			t.Errorf("invalid date query %q: status %d, body %s", query, rec.Code, rec.Body.String())
+		}
+	}
+
+	emptyDate := now.AddDate(0, 0, -3).Format(time.DateOnly)
+	if empty := getSnapshot(emptyDate); !empty.Available || len(empty.Writers) != 0 || !strings.Contains(empty.Note, "暂无") {
+		t.Fatalf("unexpected empty date snapshot: %+v", empty)
+	}
+	settings := s.settings.Get()
+	settings.EnableProcessIO = false
+	if _, err := s.settings.Save(settings); err != nil {
+		t.Fatalf("disable tracking: %v", err)
+	}
+	if saved := getSnapshot(selectedDate); !saved.Available || len(saved.Writers) != 3 || !strings.Contains(saved.Note, "已关闭") {
+		t.Fatalf("saved date should remain available with tracking disabled: %+v", saved)
+	}
+	if empty := getSnapshot(emptyDate); empty.Available || len(empty.Writers) != 0 || !strings.Contains(empty.Note, "已关闭") {
+		t.Fatalf("unexpected empty date snapshot with tracking disabled: %+v", empty)
+	}
+	if s.lastWritersHit.Load() != 0 || !s.iotopSampler.Last().GeneratedAt.IsZero() {
+		t.Fatal("date requests activated live process sampling")
+	}
+}
+
+func TestWritersDateRetainsDiskLeadersAfterRestart(t *testing.T) {
+	const journalName = "jbd2/md1-8"
+	procRoot := t.TempDir()
+	writeTestFile(t, filepath.Join(procRoot, "1/comm"), "init\n")
+	mountInfo := filepath.Join(procRoot, "1/mountinfo")
+	writeTestFile(t, mountInfo, "31 20 9:1 / / rw - ext4 /dev/md1 rw\n")
+	cfg := Config{SysRoot: t.TempDir(), ProcRoot: procRoot, DataDir: t.TempDir(), WebFS: webui.Files}
+	before, err := New(cfg)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	t.Cleanup(before.Close)
+
+	makeWriters := func(dominantTarget string) []store.WriterDelta {
+		writers := []store.WriterDelta{
+			{Key: journalName + "|", Name: journalName, Target: "sysdisk", DeltaBytes: 500,
+				Command: "journal --host=192.0.2.1", ActiveFiles: []string{"/run/journal.sock", "/data/journal"}},
+			{Key: "mixed|", Name: "mixed", Target: "mixed", DeltaBytes: 400},
+		}
+		for i := range 285 {
+			name := fmt.Sprintf("dominant-%03d", i)
+			writers = append(writers, store.WriterDelta{
+				Key: name + "|", Name: name, Target: dominantTarget, DeltaBytes: 2000 - uint64(i),
+			})
+		}
+		for i := range 12 {
+			for _, target := range []string{"sysdisk", "datadisk"} {
+				name := fmt.Sprintf("%s-%02d", target, i)
+				writers = append(writers, store.WriterDelta{
+					Key: name + "|", Name: name, Target: target, DeltaBytes: 300 - uint64(i),
+				})
+			}
+		}
+		return writers
+	}
+
+	now := time.Now().Local()
+	archive := now.AddDate(0, 0, -2)
+	before.writersDaily.RecordDeltas(archive, makeWriters("other"))
+	before.writersDaily.RecordDeltas(now, makeWriters("datadisk"))
+	if err := before.writersDaily.Flush(); err != nil {
+		t.Fatalf("flush writer records: %v", err)
+	}
+
+	check := func(s *Server, date time.Time, wantRows, wantData int, sanitized bool) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.handleWriters(rec, httptest.NewRequest(http.MethodGet, "/api/writers?period=date&date="+date.Format(time.DateOnly), nil))
+		var snap iotop.Snapshot
+		if err := json.Unmarshal(rec.Body.Bytes(), &snap); rec.Code != http.StatusOK || err != nil || !snap.Available {
+			t.Fatalf("date %s status %d, decode error %v: %s", date.Format(time.DateOnly), rec.Code, err, rec.Body.String())
+		}
+		if len(snap.Writers) != wantRows || snap.Writers[0].Name != "dominant-000" {
+			t.Fatalf("date %s has %d rows, want %d with the largest writer first", date.Format(time.DateOnly), len(snap.Writers), wantRows)
+		}
+		systemCount, dataCount, mixedCount := 0, 0, 0
+		var journal iotop.WriterProc
+		for i, writer := range snap.Writers {
+			if i > 0 && writer.PeriodWriteBytes > snap.Writers[i-1].PeriodWriteBytes {
+				t.Fatalf("date %s ranking is out of order at %s", date.Format(time.DateOnly), writer.Name)
+			}
+			switch writer.ScopeHint {
+			case "sysdisk":
+				systemCount++
+			case "datadisk":
+				dataCount++
+			case "mixed":
+				mixedCount++
+			}
+			if writer.Name == journalName {
+				journal = writer
+			}
+		}
+		if systemCount != 10 || dataCount != wantData || mixedCount != 1 {
+			t.Fatalf("date %s has %d system, %d data, %d mixed matches, want 10, %d, 1", date.Format(time.DateOnly), systemCount, dataCount, mixedCount, wantData)
+		}
+		if journal.Target != "sysdisk" || journal.PeriodWriteBytes != 500 {
+			t.Fatalf("date %s lost recorded journal attribution: %+v", date.Format(time.DateOnly), journal)
+		}
+		if sanitized && (strings.Contains(journal.Command, "192.0.2.1") || journal.Command == "" || len(journal.ActiveFiles) != 1 || journal.ActiveFiles[0] != "/data/journal") {
+			t.Fatalf("restart failed to sanitize legacy metadata: %+v", journal)
+		}
+	}
+	check(before, now, 75, 64, false)
+	if got := len(before.writersDaily.TopDate(now.Format(time.DateOnly), 1000)); got != 267 {
+		t.Fatalf("today's memory cache retains %d rows, want 256 overall, 10 system leaders and 1 mixed leader", got)
+	}
+	check(before, archive, 61, 10, false)
+	before.Close()
+
+	writeTestFile(t, mountInfo, "31 20 9:2 / / rw - ext4 /dev/md2 rw\n")
+	mounts := iotop.ResolveAllMounts(procRoot)
+	if target, evidence := iotop.ClassifyWriterTargetForReconcile(journalName, "", "", nil, mounts); target != "datadisk" || !evidence {
+		t.Fatalf("changed mount fixture did not change current attribution: %q, evidence %t", target, evidence)
+	}
+	after, err := New(cfg)
+	if err != nil {
+		t.Fatalf("restart server: %v", err)
+	}
+	t.Cleanup(after.Close)
+	check(after, now, 51, 40, true)
+	check(after, archive, 61, 10, true)
 }
 
 func TestDefaultMaskModelTailAndSecurityGuards(t *testing.T) {
@@ -738,8 +983,8 @@ func TestRound2ServerRegressions(t *testing.T) {
 		t.Fatalf("expected ReportEMMC.LevelLabel populated, got %+v", rep.EMMC)
 	}
 
-	// 3. 非演示模式 /api/disk-io：当内存窗口与持久化今日写入字节数相等（如均为 0 B 的休眠/空闲盘），
-	//    只要今日已测时长更长，必须切换到持久化今日时长，避免永远停留在短内存窗口；且 medium 可信度零写入盘不应丢失 DWPD。
+	// 3. The daily endurance summary and legacy counter window cannot fill
+	// the 24-hour field when the current disk has no observed intervals.
 	realSrv, err := New(Config{
 		Listen:       ":0",
 		SysRoot:      t.TempDir(),
@@ -772,19 +1017,33 @@ func TestRound2ServerRegressions(t *testing.T) {
 		t.Fatalf("disk-io status=%d", ioRec.Code)
 	}
 	var ioResp struct {
-		Devices []struct {
-			Device              string  `json:"device"`
-			SampleWindowSeconds float64 `json:"sample_window_seconds"`
-		} `json:"devices"`
+		Devices []diskIODevice `json:"devices"`
 	}
 	if err := json.Unmarshal(ioRec.Body.Bytes(), &ioResp); err != nil {
 		t.Fatalf("decode disk-io: %v", err)
 	}
-	if len(ioResp.Devices) == 0 || ioResp.Devices[0].SampleWindowSeconds < 7000 {
-		t.Fatalf("expected handleDiskIO to prefer longer persisted today tracked seconds (7200s) when bytes equal, got %+v", ioResp.Devices)
+	if len(ioResp.Devices) == 0 || ioResp.Devices[0].SampleWindowSeconds != 0 || ioResp.Devices[0].Write24hMiB != 0 {
+		t.Fatalf("unobserved rolling window used legacy measurements: %+v", ioResp.Devices)
 	}
 
-	// 4. /api/report 中 ext4_lifetime 设备：默认关闭寿命估算时保持 ok / ext4 实测追踪；开启估算并切 500× 后同步为 warn
+	const diskKey = "disk:test-idle"
+	realSrv.ioMu.Lock()
+	realSrv.blockWriteDisks = map[string]blockWriteDiskSample{"mmcblk0": {key: diskKey}}
+	realSrv.ioMu.Unlock()
+	var idle uint64
+	for _, end := range []time.Time{now.Add(-4 * time.Minute), now.Add(-time.Minute)} {
+		realSrv.blockWrites.Record(diskKey, store.BlockWriteInterval{StartedAt: end.Add(-30 * time.Second), EndedAt: end, DiskBytes: &idle})
+	}
+	ioRec = httptest.NewRecorder()
+	realSrv.handleDiskIO(ioRec, httptest.NewRequest(http.MethodGet, "/api/disk-io", nil))
+	if err := json.Unmarshal(ioRec.Body.Bytes(), &ioResp); ioRec.Code != http.StatusOK || err != nil || len(ioResp.Devices) == 0 {
+		t.Fatalf("disk-io status %d: %s (decode: %v)", ioRec.Code, ioRec.Body, err)
+	}
+	if d := ioResp.Devices[0]; d.SampleWindowSeconds != 60 || d.Write24hMiB != 0 || d.DWPD24h == nil || *d.DWPD24h != 0 {
+		t.Fatalf("idle disk should report 60 measured seconds and zero writes: %+v", d)
+	}
+
+	// 4. /api/report 中 ext4_lifetime 设备：默认关闭寿命估算时保持 unknown / ext4 实测追踪；开启估算并切 500× 后同步为 warn
 	demoS := newTestServer(t)
 	defer demoS.Close()
 	extOffRec := httptest.NewRecorder()
@@ -798,8 +1057,8 @@ func TestRound2ServerRegressions(t *testing.T) {
 	}
 	for _, item := range extOffRep.EMMC {
 		if item.HealthSource == "ext4_lifetime" {
-			if item.Level != "ok" || item.LevelLabel != "ext4 实测追踪" || item.EstRemainDays != nil {
-				t.Fatalf("ext4_lifetime with lifespan off should stay ok/ext4 实测追踪 without estimates, got %+v", item)
+			if item.Level != "unknown" || item.LevelLabel != "ext4 实测追踪" || item.EstRemainDays != nil {
+				t.Fatalf("ext4_lifetime with lifespan off should stay unknown/ext4 实测追踪 without estimates, got %+v", item)
 			}
 		}
 	}

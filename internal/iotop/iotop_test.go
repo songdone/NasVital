@@ -85,10 +85,7 @@ func TestSanitizeCmdlineRedactsSecretsAndPII(t *testing.T) {
 
 func TestCancelledWriteDecreaseSameStartTimeNotTreatedAsReuse(t *testing.T) {
 	procRoot := t.TempDir()
-	// resolveProcRoot 需要看到 procRoot/1 才采信自定义 procRoot
-	if err := os.MkdirAll(filepath.Join(procRoot, "1"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	// A configured proc root can expose a writer even when PID 1 is unavailable.
 	pidDir := filepath.Join(procRoot, "1234")
 	if err := os.MkdirAll(pidDir, 0o755); err != nil {
 		t.Fatal(err)

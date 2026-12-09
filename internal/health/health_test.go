@@ -32,6 +32,7 @@ func TestSamplerWithCustomProcAndSysRoots(t *testing.T) {
 		"cpu3 250 25 75 1000 50 3 5 0 0 0\n")
 	writeFixture(t, procRoot, "loadavg", "0.75 0.62 0.48 2/184 4321\n")
 	writeFixture(t, procRoot, "uptime", "123456.78 234567.89\n")
+	writeFixture(t, procRoot, "1/root/sys/class/net/eth0/ifindex", "2\n")
 	writeFixture(t, procRoot, "meminfo", ""+
 		"MemTotal:        8388608 kB\n"+
 		"MemFree:         2097152 kB\n"+
@@ -41,7 +42,7 @@ func TestSamplerWithCustomProcAndSysRoots(t *testing.T) {
 		"SwapTotal:       2097152 kB\n"+
 		"SwapFree:        1966080 kB\n"+
 		"SReclaimable:     262144 kB\n")
-	writeFixture(t, procRoot, "net/dev", ""+
+	writeFixture(t, procRoot, "1/net/dev", ""+
 		"Inter-|   Receive                                                |  Transmit\n"+
 		" face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets\n"+
 		"    lo: 100000 10 0 0 0 0 0 0 100000 10\n"+
@@ -57,13 +58,24 @@ func TestSamplerWithCustomProcAndSysRoots(t *testing.T) {
 	writeFixture(t, sysRoot, "class/hwmon/hwmon0/temp1_input", "39500\n")
 	writeFixture(t, sysRoot, "class/hwmon/hwmon0/fan1_label", "SYSFAN1\n")
 	writeFixture(t, sysRoot, "class/hwmon/hwmon0/fan1_input", "1380\n")
+	writeFixture(t, sysRoot, "class/hwmon/hwmon0/fan2_input", "0\n")
 	writeFixture(t, sysRoot, "block/sda/size", "7814037168\n")
 	writeFixture(t, sysRoot, "block/sda/queue/rotational", "1\n")
 	writeFixture(t, sysRoot, "block/sda/device/model", "ST4000VN008\n")
 
 	smp := NewSampler()
+	probes := 0
+	smp.SmartProbe = func(base DiskSMART, opts ProbeOptions) DiskSMART {
+		probes++
+		raw := `{"smart_status":{"passed":true},"temperature":{"current":41}}`
+		disk, ok := runSmartctlOnce(nil, "/bin/echo", []string{raw}, base, opts)
+		if !ok {
+			t.Fatalf("failed to parse SMART fixture: %+v", disk)
+		}
+		return disk
+	}
 	info1 := smp.Sample(sysRoot, procRoot, false)
-	if !info1.CPU.Available || info1.CPU.Cores != 4 || info1.CPU.Load1 != 0.75 {
+	if info1.CPU.Available || !info1.CPU.LoadAvailable || info1.CPU.Cores != 4 || info1.CPU.Load1 != 0.75 {
 		t.Fatalf("unexpected CPU info: %+v", info1.CPU)
 	}
 	if info1.UptimeSeconds != 123456 {
@@ -75,8 +87,19 @@ func TestSamplerWithCustomProcAndSysRoots(t *testing.T) {
 	if !info1.Thermal.Available || len(info1.Thermal.Zones) != 2 || len(info1.Thermal.Fans) != 1 || info1.Thermal.Fans[0].RPM != 1380 {
 		t.Fatalf("unexpected thermal info: %+v", info1.Thermal)
 	}
-	if len(info1.Network.Interfaces) != 1 || info1.Network.Interfaces[0].Name != "eth0" {
-		t.Fatalf("expected physical interface eth0 only, got %+v", info1.Network)
+	if th := info1.Thermal; th.SampledAt == nil || th.SampledAt.After(info1.GeneratedAt) ||
+		th.Zones[0].Channel != "thermal_zone0/temp" || th.Zones[1].Label != "SYSTIN" || th.Zones[1].Chip != "nct6775" ||
+		th.Fans[0].Channel != "hwmon0/fan1_input" || th.Fans[0].Label != "SYSFAN1" ||
+		len(th.StoppedFans) != 1 || th.StoppedFans[0].Channel != "hwmon0/fan2_input" || th.StoppedFans[0].HasPWM {
+		t.Fatalf("expected original sensor metadata and unfiltered raw fan channel: %+v", th)
+	}
+	if info1.Network.Available {
+		t.Fatalf("first network counter frame is not a rate: %+v", info1.Network)
+	}
+
+	if len(info1.Disks) != 1 || info1.Disks[0].Device != "/dev/sda" || info1.Disks[0].TempC != 41 ||
+		info1.Disks[0].TempSampledAt == nil || info1.Disks[0].TempSampledAt.After(info1.GeneratedAt) {
+		t.Fatalf("expected a timestamp on the measured SMART temperature: %+v", info1.Disks)
 	}
 
 	// 模拟下一次增量写入和 CPU 变化
@@ -86,16 +109,21 @@ func TestSamplerWithCustomProcAndSysRoots(t *testing.T) {
 		"cpu1 300 25 87 1125 62 2 5 0 0 0\n"+
 		"cpu2 300 25 88 1125 63 3 5 0 0 0\n"+
 		"cpu3 300 25 88 1125 63 3 5 0 0 0\n")
-	writeFixture(t, procRoot, "net/dev", ""+
+	writeFixture(t, procRoot, "1/net/dev", ""+
 		"    lo: 200000 20 0 0 0 0 0 0 200000 20\n"+
 		"  eth0: 11534336 110 0 0 0 0 0 0 23068672 220\n")
 
 	time.Sleep(60 * time.Millisecond)
 	info2 := smp.Sample(sysRoot, procRoot, false)
+	if probes != 1 || len(info2.Disks) != 1 || info2.Disks[0].TempSampledAt == nil ||
+		!info2.Disks[0].TempSampledAt.Equal(*info1.Disks[0].TempSampledAt) || !info2.GeneratedAt.After(*info2.Disks[0].TempSampledAt) {
+		t.Fatalf("live refresh must preserve the original SMART temperature sample time: %+v", info2.Disks)
+	}
 	if info2.CPU.UserPercent <= 0 || info2.CPU.IOWaitPercent <= 0 {
 		t.Fatalf("expected non-zero user/iowait percentages on delta sample, got %+v", info2.CPU)
 	}
-	if info2.Network.RxBytesPerSec <= 0 || info2.Network.TxBytesPerSec <= 0 {
+	if !info2.Network.Available || len(info2.Network.Interfaces) != 1 || info2.Network.Interfaces[0].Name != "eth0" ||
+		info2.Network.RxBytesPerSec <= 0 || info2.Network.TxBytesPerSec <= 0 {
 		t.Fatalf("expected positive network throughput on delta sample, got %+v", info2.Network)
 	}
 }
@@ -306,6 +334,9 @@ func TestRound1HealthRegressions(t *testing.T) {
 	for _, z := range thActive.Zones {
 		if strings.Contains(strings.ToLower(z.Name), "drivetemp") {
 			foundDriveTemp = true
+			if z.Device != "/dev/sda" || z.Channel != "hwmon0/temp1_input" {
+				t.Fatalf("expected drivetemp to identify its sole block device: %+v", z)
+			}
 		}
 	}
 	if !foundDriveTemp {
@@ -587,8 +618,8 @@ func TestV042USBSkipExcludeBreakerAndFanPWM(t *testing.T) {
 	if f4.HasPWM || f4.RPM != 1800 {
 		t.Fatalf("fan4 without pwm4 must report HasPWM=false, got %+v", f4)
 	}
-	if !f5.HasPWM || f5.PWMPercent != 100 || f5.PWMRaw != 255 {
-		t.Fatalf("fan5 with pwm5_enable=0 (full speed) expected 100%%, got %+v", f5)
+	if !f5.HasPWM || f5.PWMPercent != 31 || f5.PWMRaw != 80 || f5.PWMEnable == nil || *f5.PWMEnable != 0 {
+		t.Fatalf("fan5 should report raw PWM and disabled control separately, got %+v", f5)
 	}
 }
 
@@ -875,5 +906,16 @@ func TestReAuditHealthRegressions(t *testing.T) {
 	thNVMe := collectThermalAndFansWithOpts(nvmeSys, ProbeOptions{RespectStandby: true, SmartExcludeDisks: []string{"nvme0n1"}}, NewSampler())
 	if len(thNVMe.Zones) != 0 {
 		t.Fatalf("excluded NVMe drive must skip nvme hwmon polling, got %+v", thNVMe.Zones)
+	}
+	thNVMe = collectThermalAndFansWithOpts(nvmeSys, DefaultProbeOptions(), NewSampler())
+	if len(thNVMe.Zones) != 1 || thNVMe.Zones[0].Controller != "nvme0" || thNVMe.Zones[0].Device != "/dev/nvme0n1" {
+		t.Fatalf("expected NVMe sensor to identify the controller's sole namespace: %+v", thNVMe.Zones)
+	}
+	if err := os.Mkdir(filepath.Join(nvmeDev, "nvme0n2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	thNVMe = collectThermalAndFansWithOpts(nvmeSys, DefaultProbeOptions(), NewSampler())
+	if len(thNVMe.Zones) != 1 || thNVMe.Zones[0].Controller != "nvme0" || thNVMe.Zones[0].Device != "" {
+		t.Fatalf("expected controller attribution without guessing amongst multiple namespaces: %+v", thNVMe.Zones)
 	}
 }

@@ -100,17 +100,12 @@ type Health struct {
 var mmcblkNameRe = regexp.MustCompile(`^mmcblk\d+$`)
 
 // ScanDevices 遍历 sysRoot/block 下的 mmcblkN 设备（不含分区），读取其寿命寄存器。
-// 默认优先读取 sysRoot（如 "/host/sys"），当宿主机不允许手动挂载 /sys（如极空间 Compose 校验）时自动回退到容器自带的 "/sys"。
+// 空路径使用 /sys，显式指定的挂载点读取失败时由调用方展示缺测。
 func ScanDevices(sysRoot string) ([]Device, error) {
 	if sysRoot == "" {
 		sysRoot = "/sys"
 	}
 	blockDir := filepath.Join(sysRoot, "block")
-	if filepath.Clean(sysRoot) != "/sys" {
-		if _, err := os.Stat(blockDir); err != nil {
-			blockDir = "/sys/block"
-		}
-	}
 	entries, err := os.ReadDir(blockDir)
 	if err != nil {
 		return nil, fmt.Errorf("读取 %s 失败：%w", blockDir, err)
@@ -216,11 +211,14 @@ func parseHexByte(s string) (int, bool) {
 // Interpret 把寄存器数值翻译成科学、克制且面向普通用户的结论（导出便于单元测试）。
 //
 // LIFE_TIME_EST_TYP_A/B 定义（JEDEC JESD84-B51）：
-//   0x00            尚无数据
-//   0x01..0x0A      已用标称寿命 (n-1)*10% ~ n*10%（如 0x01 = 0~10%，0x0A = 90~100%）
-//   0x0B 及以上      已超出颗粒出厂标称估算寿命（不代表立刻损坏，需结合 PRE_EOL_INFO 综合评估）
+//
+//	0x00            尚无数据
+//	0x01..0x0A      已用标称寿命 (n-1)*10% ~ n*10%（如 0x01 = 0~10%，0x0A = 90~100%）
+//	0x0B 及以上      已超出颗粒出厂标称估算寿命（不代表立刻损坏，需结合 PRE_EOL_INFO 综合评估）
+//
 // PRE_EOL_INFO 定义（官方固件备用块状态）：
-//   0x00 未定义  0x01 正常（备用块消耗 0~80%）  0x02 预警（消耗 80~90%）  0x03 紧急（消耗 ≥90%，随时可能只读故障）
+//
+//	0x00 未定义  0x01 正常（备用块消耗 0~80%）  0x02 预警（消耗 80~90%）  0x03 紧急（消耗 ≥90%，随时可能只读故障）
 func Interpret(d *Device) Health {
 	return interpret(d)
 }
@@ -253,7 +251,7 @@ func interpret(d *Device) Health {
 
 	// 1. 真正的硬件紧急告警：官方固件 PRE_EOL_INFO == 3（备用块消耗 ≥ 90%）才标为高危
 	if d.PreEOLInfo == 3 {
-		used := 95
+		used := -1
 		if worstTyp == 11 {
 			used = 100
 		} else if worstTyp >= 1 && worstTyp <= 10 {
@@ -323,7 +321,7 @@ func interpret(d *Device) Health {
 			h.Headline = "官方固件报告备用块状态正常（EOL 0x01，已用 0~80% 区间）。"
 			h.Advice = "继续正常使用，保持日常备份即可。"
 		case 2:
-			h.Level, h.LevelLabel, h.UsedPercent, h.Source = "warn", "备用块预警", 80, "pre_eol_info"
+			h.Level, h.LevelLabel, h.UsedPercent, h.Source = "warn", "备用块预警", -1, "pre_eol_info"
 			h.Headline = "官方固件报告备用块已进入预警区间（EOL 0x02，消耗 80%~90%），建议保持关注并定期备份系统配置。"
 			h.Advice = "照片与文件存在独立存储池中不受直接影响，建议观察热点分区与「系统盘」进程写入，减少不必要的后台高频刷盘。"
 		default:
@@ -390,7 +388,7 @@ func DemoDevices() []Device {
 	d3 := Device{
 		Name: "sda（演示·Z425桥接）", Path: "/dev/sda", Kind: "emmc_sata_bridge", Role: "主系统盘",
 		TransportNote: "USB/SATA 桥接 eMMC（ext4 超级块估算）",
-		Model: "DEMO-Z425-EMMC-32GB", ManufacturerName: "Samsung",
+		Model:         "DEMO-Z425-EMMC-32GB", ManufacturerName: "Samsung",
 		SizeBytes: 32 * 1e9, LifeTimeTypA: -1, LifeTimeTypB: -1, PreEOLInfo: -1,
 		SMARTAvailable:        false,
 		Ext4TotalWrittenBytes: 14_809_000_000_000,

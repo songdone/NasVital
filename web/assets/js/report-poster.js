@@ -57,6 +57,30 @@
     return years + " 年 " + months + " 个月";
   }
 
+  function diskTemperatureLabel(disk, includeSampleTime) {
+    if (!Number.isFinite(disk.temp_c)) return "—";
+    const isHwmon = disk.temp_source === "hwmon";
+    const source = isHwmon ? "hwmon" : "SMART";
+    const time = includeSampleTime ? fmtDateShort(disk.temp_sampled_at) : "";
+    return disk.temp_c.toFixed(isHwmon ? 1 : 0) + " °C（" + [source, time].filter(Boolean).join(" · ") + "）";
+  }
+
+  function diskErrorLabel(disk) {
+    if (disk.kind === "NVMe SSD") return "媒体错误 " + (disk.media_errors ?? "—");
+    const count = [disk.reallocated_sector_ct, disk.pending_sector_ct, disk.uncorrectable_sector_ct]
+      .map((n) => n ?? "—").join("/");
+    const delta = (disk.reallocated_delta_7d || 0) + (disk.pending_delta_7d || 0) + (disk.uncorrectable_delta_7d || 0);
+    return "坏扇区 05/C5/C6 " + count + (delta > 0 ? "（近 7 天 +" + delta + "）" : "");
+  }
+
+  function fanPWMSummary(fans) {
+    const activeFans = fans.filter((f) => f && Number(f.rpm) > 0);
+    const pwmFans = activeFans.filter((f) => f.has_pwm && f.pwm_enable !== 0);
+    const disabled = activeFans.filter((f) => f.pwm_enable === 0).length;
+    const pwm = pwmFans.length ? " · PWM " + Math.max(...pwmFans.map((f) => Math.round(f.pwm_percent ?? 0))) + "%" : "";
+    return pwm + (disabled ? " · " + disabled + " 路调速关闭" : "");
+  }
+
   function fmtVersionTag(v) {
     const s = String(v || "0.4.3").trim();
     return /^v/i.test(s) ? s : "v" + s;
@@ -160,7 +184,7 @@
       usedPct = Math.min(100, Math.round((ext4Written / (sizeBytes * factor)) * 100));
     }
     const remainPct = !isSmart && worstTyp === 11 ? 0 : (usedPct != null ? Math.max(0, 100 - usedPct) : null);
-    const remainFrac = remainPct != null ? remainPct / 100 : (!isSmart && primary.pre_eol_info === 1 ? 0.5 : null);
+    const remainFrac = remainPct != null ? remainPct / 100 : null;
     const isOverNominal = Boolean(
       (!isSmart && worstTyp === 11) ||
       (isExt4Est && usedPct != null && usedPct >= 100) ||
@@ -244,7 +268,7 @@
     if (isTrueCrit) {
       effectiveLevel = "crit";
     } else if (isExt4Est) {
-      effectiveLevel = isExt4Breaker ? "warn" : (usedPct == null ? "unknown" : (usedPct >= 80 ? "warn" : "ok"));
+      effectiveLevel = isExt4Breaker ? "warn" : (!showEst || usedPct == null ? "unknown" : (usedPct >= 80 ? "warn" : "ok"));
     } else if (isOverNominal) {
       effectiveLevel = "warn";
     }
@@ -294,9 +318,9 @@
       } else if (stableDaily >= 512) {
         const days = remainBytes / stableDaily;
         estDays = days > 0 ? days : null;
-        estText = days > 0 ? fmtDaysHuman(days) : "> 100 年";
+        estText = fmtDaysHuman(days);
       } else if (hasMeasuredWindow) {
-        estText = "> 100 年";
+        estText = "写入过低，暂不估算";
       } else {
         isWarmup = true;
         estText = "样本积累中";
@@ -334,7 +358,7 @@
       estDays = remainBytes / stableDaily;
       estText = fmtDaysHuman(estDays);
     } else if (remainBytes != null && hasMeasuredWindow) {
-      estText = "> 100 年";
+      estText = "写入过低，暂不估算";
     }
     if (spikeDays > 0 && !isThermalCrit && !isTrueCrit && !isOverNominal && estText !== "监测满 24h 解锁" && !String(confText).includes("尖峰")) {
       confText += " · 已平滑过滤 " + spikeDays + " 天高写尖峰";
@@ -428,7 +452,7 @@
     const lines = [];
     const levelLabel = LEVEL_TEXT[report.overall_level] || "未知";
     const factor = report.endurance_factor || 1000;
-    lines.push("# NasVital 硬件健康体检报告（脱敏版）");
+    lines.push("# NasVital 硬件健康体检报告（脱敏版）" + (report.demo ? " · 演示数据" : ""));
     lines.push("");
     lines.push("- **生成时间**：" + fmtDateShort(report.generated_at));
     lines.push("- **监测主机**：" + (report.host_label || "NAS 设备") + (report.demo ? "（演示数据）" : ""));
@@ -456,7 +480,7 @@
           const roleTag = d.role ? " · " + d.role : "";
           const dBreaker = isExt4BreakerDev(d);
           if (!em.showEst) {
-            const stTxt = dBreaker ? "需要关注 · SMART 探测已熔断（ext4 实测追踪）" : "状态正常 · ext4 实测追踪";
+            const stTxt = dBreaker ? "需要关注 · SMART 探测已熔断（ext4 实测追踪）" : "健康待评估 · ext4 实测追踪";
             lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + roleTag + "：" + stTxt + flashPart + extPart);
           } else {
             const dUsed = d.size_bytes > 0 && d.ext4_total_written_bytes > 0
@@ -519,6 +543,8 @@
     lines.push("- **运行时长**：" + fmtUptimeShort(sys.uptime_seconds));
     if (cpu.available) {
       lines.push("- **CPU 占用**：" + (cpu.usage_percent || 0).toFixed(1) + "%（用户态 " + (cpu.user_percent || 0).toFixed(1) + "% · 系统 " + (cpu.system_percent || 0).toFixed(1) + "% · 磁盘等待 " + (cpu.iowait_percent || 0).toFixed(1) + "%）");
+    }
+    if (cpu.load_available) {
       lines.push("- **系统排队负荷**：" + (cpu.load_1 || 0).toFixed(2) + " / " + (cpu.load_5 || 0).toFixed(2) + " / " + (cpu.load_15 || 0).toFixed(2) + (cpu.cores ? "（" + cpu.cores + " 核）" : ""));
     }
     if (mem.available) {
@@ -526,10 +552,7 @@
     }
     lines.push("- **实时网络吞吐**：下行 " + fmtBpsHuman(sys.rx_bytes_per_sec) + " · 上行 " + fmtBpsHuman(sys.tx_bytes_per_sec));
     const sysFansMd = sys.fans || [];
-    const pwmFansMd = sysFansMd.filter((f) => f && f.has_pwm && (Number(f.rpm) || 0) > 0);
-    const pwmSuffix = pwmFansMd.length
-      ? " · PWM " + Math.max(...pwmFansMd.map((f) => Math.round(Number(f.pwm_percent) || 0))) + "%"
-      : "";
+    const pwmSuffix = fanPWMSummary(sysFansMd);
     if (sys.max_temp_c > 0) {
       let fanTxt = "";
       if (sysFansMd.length) {
@@ -574,28 +597,26 @@
       lines.push("");
       report.disks.forEach((d) => {
         const cap = d.capacity_bytes > 0 ? fmtBytesHuman(d.capacity_bytes) : "容量未知";
-        const age = d.power_on_hours > 0
+        const age = Number.isFinite(d.power_on_hours)
           ? "已服役 " + fmtHoursAge(d.power_on_hours) + (d.power_on_hours >= 24 ? "（" + d.power_on_hours.toLocaleString("en-US") + " 小时）" : "")
           : "通电未知";
-        const temp = d.temp_c > 0 ? d.temp_c.toFixed(0) + " °C" : "—";
+        const temp = diskTemperatureLabel(d, true);
         const deg = !d.available ? classifyDegradedDisk(d) : null;
-        const status = d.available ? (LEVEL_TEXT[d.health_level] || d.health_level) : deg.label;
+        const status = d.available ? (LEVEL_TEXT[d.health_level] || LEVEL_TEXT.unknown) : deg.label;
         const isSSD = /nvme|ssd/i.test(d.kind || "");
         let detail = "";
         if (d.available && d.used_percent != null) {
           detail = " · 剩余寿命 " + Math.max(0, 100 - d.used_percent) + "%" + (report.show_lifespan_estimate && d.est_remain_days != null && d.est_remain_days > 0 ? "（" + fmtDaysHuman(d.est_remain_days) + "）" : "");
         } else if (d.available && isSSD) {
           detail = d.total_written_bytes > 0 ? " · 累计写入 " + fmtBytesHuman(d.total_written_bytes) : "";
-        } else if (d.available) {
-          const d7 = (d.reallocated_delta_7d || 0) + (d.pending_delta_7d || 0) + (d.uncorrectable_delta_7d || 0);
-          detail = " · 坏扇区 05/C5/C6=" + d.reallocated_sector_ct + "/" + d.pending_sector_ct + "/" + d.uncorrectable_sector_ct + (d7 > 0 ? "（近 7 天新增 +" + d7 + "）" : "（近 7 天零新增）");
         } else if (d.health_headline) {
           detail = " · " + d.health_headline;
         }
+        if (d.available) detail += " · " + diskErrorLabel(d);
         const rolePart = d.system_role ? " · " + d.system_role : "";
         const metricsParts = d.available
-          ? [temp, age]
-          : [d.temp_c > 0 ? temp : "", d.power_on_hours > 0 ? age : ""].filter(Boolean);
+          ? ["温度 " + temp, age]
+          : [Number.isFinite(d.temp_c) ? "温度 " + temp : "", Number.isFinite(d.power_on_hours) ? age : ""].filter(Boolean);
         lines.push("- **" + d.device + "**（" + (d.model || d.kind) + " · " + cap + rolePart + "）：" + status + (metricsParts.length ? " · " + metricsParts.join(" · ") : "") + detail);
         if (d.lifespan_summary && (report.show_lifespan_estimate || !isSsdLifespanEstSummary(d))) {
           lines.push("  - 评估：" + d.lifespan_summary);
@@ -916,7 +937,7 @@
     ctx.fillText(fitText(ctx, hostMetaLine, CW - 260), PAD + 58, y + 27);
 
     // 右上角脱敏章（加近不透明底座，确保在暗纹上方锐利清晰）
-    const privText = "已脱敏 · 隐私安全";
+    const privText = report.demo ? "演示数据 · 已脱敏" : "已脱敏 · 隐私安全";
     ctx.font = "600 16px " + FONT_SANS;
     const privW = ctx.measureText(privText).width + 26;
     drawPill(ctx, W - PAD - privW, y + 6, privText, T.accent, T.accentSoft, 16, T.pillBaseFill);
@@ -1016,7 +1037,7 @@
       const rad = 76;
       const emCol = statusColors(T, em.effectiveLevel);
       const isExt4Obj = !em.showEst && em.isExt4Est;
-      const pct = isExt4Obj ? 100 : (em.remainPct != null ? Math.max(0, Math.min(100, em.remainPct)) : 0);
+      const pct = !isExt4Obj && em.remainPct != null ? Math.max(0, Math.min(100, em.remainPct)) : 0;
 
       // 外圈细刻度装饰环
       ctx.save();
@@ -1143,7 +1164,6 @@
         const vals = daysArr.map((d) => (Number(d.written_bytes) || 0) / 1e9);
         const avgGB = (Number(em.daily.avg_daily_bytes_30d || em.daily.stable_daily_bytes || em.stableDaily) || 0) / 1e9;
         const trackedDays = Number(em.daily.tracked_days) || 0;
-        const trackedSecs = Number(em.daily.tracked_seconds) || 0;
         const multiDay = trackedDays >= 1;
         const spikeMult = Number(report.spike_multiplier) || 2.5;
         const warnGB = Number(report.daily_write_warn_gb) || 20;
@@ -1158,11 +1178,14 @@
         if (multiDay) {
           chartSummaryText = "均值 " + avgGB.toFixed(2) + " GB/天 · 峰值 " + maxBarGB.toFixed(2) + " GB";
         } else {
-          const todayB = Number(em.daily.today_written_bytes) || Math.round(maxBarGB * 1e9);
-          const durTxt = trackedSecs >= 3600
-            ? (trackedSecs / 3600).toFixed(1) + " 小时"
-            : Math.max(1, Math.round(trackedSecs / 60)) + " 分钟";
-          chartSummaryText = "今日已写 " + fmtBytesHuman(todayB) + "（已测 " + durTxt + " · 折算 " + avgGB.toFixed(2) + " GB/天）";
+          const todayB = em.daily.today_written_bytes;
+          const todaySecs = Number(em.daily.today_tracked_seconds) || 0;
+          const durTxt = todaySecs >= 3600
+            ? (todaySecs / 3600).toFixed(1) + " 小时"
+            : todaySecs >= 60 ? Math.floor(todaySecs / 60) + " 分钟" : todaySecs + " 秒";
+          chartSummaryText = todaySecs > 0 || todayB > 0
+            ? "今日已写 " + fmtBytesHuman(todayB) + (todaySecs > 0 ? "（已测 " + durTxt + "）" : "")
+            : "今日采样待积累";
         }
         ctx.fillText(fitText(ctx, chartSummaryText, chartW - 220), chartX + chartW - 18, chartY + 15);
         ctx.textAlign = "left";
@@ -1209,7 +1232,7 @@
         ctx.textAlign = "center";
         ctx.fillText(dMid, px + pw / 2, chartY + chartH - 22);
         ctx.textAlign = "right";
-        ctx.fillText(dLast + "（今日）", px + pw, chartY + chartH - 22);
+        ctx.fillText(dLast, px + pw, chartY + chartH - 22);
         ctx.textAlign = "left";
       } else {
         ctx.fillStyle = T.faint;
@@ -1239,24 +1262,18 @@
     ctx.fillText("已连续运行 " + fmtUptimeShort(sys.uptime_seconds), PAD + CW - 32, y + 27);
     ctx.textAlign = "left";
 
-    const cores = cpu.cores || 4;
-    const loadPct = Math.round(((cpu.load_1 || 0) / cores) * 100);
-    const loadWord = loadPct >= 150 ? "高负载" : loadPct >= 85 ? "偏忙" : "轻松";
     const sysFans = sys.fans || [];
     const fanMaxRpm = sysFans.length ? Math.max(...sysFans.map((f) => Number(f.rpm) || 0)) : 0;
-    const pwmFans = sysFans.filter((f) => f && f.has_pwm && (Number(f.rpm) || 0) > 0);
-    const fanPwmSuffix = pwmFans.length
-      ? (" · PWM " + Math.max(...pwmFans.map((f) => Math.round(Number(f.pwm_percent) || 0))) + "%")
-      : "";
+    const fanPwmSuffix = fanPWMSummary(sysFans);
     const fanText = sysFans.length
       ? ("风扇 " + (sysFans.length > 1 ? sysFans.length + " 路最高 " : "") + fanMaxRpm + " RPM" + fanPwmSuffix)
-      : "独立温控";
+      : "未读取风扇转速";
 
     const bento = [
       {
         label: "CPU 总占用",
         val: cpu.available ? (cpu.usage_percent || 0).toFixed(1) + "%" : "—",
-        sub: cpu.available ? "磁盘等待 " + (cpu.iowait_percent || 0).toFixed(1) + "% · 排队负荷 " + loadWord + " (" + (cpu.load_1 || 0).toFixed(2) + ")" : "未采集",
+        sub: cpu.available ? "磁盘等待 " + (cpu.iowait_percent || 0).toFixed(1) + "%" + (cpu.load_available ? " · 排队负荷 " + cpu.load_1.toFixed(2) : "") : "未采集",
       },
       {
         label: "内存与缓存占用",
@@ -1399,7 +1416,7 @@
           else if (sr === "breaker_unsupported" || sr === "unsupported" || hl.includes("不支持")) { degLabel = "不支持透传"; }
         }
         const dc = statusColors(T, d.available ? d.health_level : degLvl);
-        const statusWord = d.available ? (LEVEL_TEXT[d.health_level] || "正常") : degLabel;
+        const statusWord = d.available ? (LEVEL_TEXT[d.health_level] || LEVEL_TEXT.unknown) : degLabel;
         const capStr = d.capacity_bytes > 0 ? fmtBytesHuman(d.capacity_bytes) : "";
 
         // 左侧竖色条
@@ -1430,8 +1447,8 @@
         ctx.fillText(fitText(ctx, line2, CW - 110), PAD + 54, dy + 56);
 
         // 底部 3 项关键数据
-        const tempStr = d.available && d.temp_c > 0 ? d.temp_c.toFixed(0) + " °C" : "—";
-        const ageStr = d.available && d.power_on_hours > 0
+        const tempStr = diskTemperatureLabel(d, false);
+        const ageStr = d.available && Number.isFinite(d.power_on_hours)
           ? fmtHoursAge(d.power_on_hours) + (d.power_on_hours >= 24 ? " (" + d.power_on_hours.toLocaleString("en-US") + " 小时)" : "")
           : "—";
         const isSSD = /nvme|ssd/i.test(d.kind || "");
@@ -1440,13 +1457,11 @@
           const rem = Math.max(0, 100 - d.used_percent);
           thirdStr = "余 " + rem + "% 寿命" + (d.total_written_bytes > 0 ? " · 累计 " + fmtBytesHuman(d.total_written_bytes) : "");
         } else if (d.available && isSSD) {
-          thirdStr = d.total_written_bytes > 0 ? "累计写入 " + fmtBytesHuman(d.total_written_bytes) : (d.health_headline || "SMART 正常");
+          thirdStr = d.total_written_bytes > 0 ? "累计写入 " + fmtBytesHuman(d.total_written_bytes) : (d.health_headline || "SMART 健康数据不足");
         } else if (d.available) {
-          const d7 = (d.reallocated_delta_7d || 0) + (d.pending_delta_7d || 0) + (d.uncorrectable_delta_7d || 0);
-          thirdStr = "坏道 05/C5/C6：" + d.reallocated_sector_ct + "/" + d.pending_sector_ct + "/" + d.uncorrectable_sector_ct +
-            (d7 > 0 ? "（近7天 +" + d7 + "）" : "（零新增）") +
-            (d.start_stop_count > 0 ? " · 启停 " + d.start_stop_count + " 次" : "");
+          thirdStr = diskErrorLabel(d) + (d.start_stop_count > 0 ? " · 启停 " + d.start_stop_count + " 次" : "");
         }
+        if (d.available && isSSD) thirdStr = diskErrorLabel(d) + " · " + thirdStr;
 
         ctx.fillStyle = T.faint;
         ctx.font = "600 15px " + FONT_SANS;

@@ -1,9 +1,14 @@
 package store
 
 import (
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"emmcguard/internal/diskstats"
 )
 
 func TestDailyIOStoreRecordRebootAndSummary(t *testing.T) {
@@ -54,6 +59,38 @@ func TestDailyIOStoreRecordRebootAndSummary(t *testing.T) {
 	// 剔除 1 天 80GB 尖峰后，剩余 9 天全部是 2GB，日均应精确为 2GB
 	if sum2.StableDailyBytes < 1_900_000_000 || sum2.StableDailyBytes > 2_100_000_000 {
 		t.Fatalf("expected spike-trimmed daily avg ~2GB, got %.0f", sum2.StableDailyBytes)
+	}
+}
+
+func TestDailyIOStoreKeepsUntimedWritesOutOfRates(t *testing.T) {
+	dir := t.TempDir()
+	today := time.Now().Local()
+	noon := time.Date(today.Year(), today.Month(), today.Day(), 12, 0, 0, 0, today.Location())
+	legacy := fmt.Sprintf(`{"mmcblk0":[{"date":%q,"written_bytes":100000000000,"tracked_secs":0,"last_raw_bytes":120000000000}]}`, today.Format(time.DateOnly))
+	if err := os.WriteFile(filepath.Join(dir, "daily_io.json"), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := OpenDailyIO(dir, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := diskstats.DiskMetadata{Identity: "system-disk", Epoch: diskstats.CounterEpoch{Boot: "boot", DiskSequence: 1}}
+	st.RecordDisk("mmcblk0", meta, 120_000_000_000, 0, noon)
+	st.RecordDisk("mmcblk0", meta, 121_000_000_000, 3600, noon.Add(time.Hour))
+	if err := st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = OpenDailyIO(dir, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := st.Summary("mmcblk0", 30, nil)
+	point := sum.Days[len(sum.Days)-1]
+	if point.WrittenBytes != 101_000_000_000 || point.UntimedBytes != 100_000_000_000 || point.TrackedSecs != 3600 {
+		t.Fatalf("expected 100 GB of untimed writes and 1 GB measured over an hour, got %+v", point)
+	}
+	if point.AvgBps != 1_000_000_000.0/3600 || sum.TodayMeasuredBytes != 1_000_000_000 || sum.AvgDailyBytes30d != 24_000_000_000 {
+		t.Fatalf("measured rates must use only the 1 GB paired with duration, got %.2f B/s, %d B today, %.2f B/day", point.AvgBps, sum.TodayMeasuredBytes, sum.AvgDailyBytes30d)
 	}
 }
 

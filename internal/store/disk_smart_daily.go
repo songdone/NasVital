@@ -32,15 +32,34 @@ type DiskSmartDay struct {
 	PowerCycleCount       int64   `json:"power_cycle_count"`
 	LoadCycleCount        int64   `json:"load_cycle_count"`
 
-	HasAttrData       bool  `json:"has_attr_data,omitempty"`
-	HasInit           bool  `json:"has_init,omitempty"`
-	InitWrittenBytes  int64 `json:"init_written_bytes,omitempty"`
-	InitReallocated   int64 `json:"init_reallocated,omitempty"`
-	InitPending       int64 `json:"init_pending,omitempty"`
-	InitUncorrectable int64 `json:"init_uncorrectable,omitempty"`
-	InitCRC           int64 `json:"init_crc,omitempty"`
-	InitStartStop     int64 `json:"init_start_stop,omitempty"`
-	InitLoadCycle     int64 `json:"init_load_cycle,omitempty"`
+	HasAttrData       bool          `json:"has_attr_data,omitempty"`
+	ObservedCounters  SmartCounters `json:"observed_counters,omitempty"`
+	HasInit           bool          `json:"has_init,omitempty"`
+	InitWrittenBytes  int64         `json:"init_written_bytes,omitempty"`
+	InitReallocated   int64         `json:"init_reallocated,omitempty"`
+	InitPending       int64         `json:"init_pending,omitempty"`
+	InitUncorrectable int64         `json:"init_uncorrectable,omitempty"`
+	InitCRC           int64         `json:"init_crc,omitempty"`
+	InitStartStop     int64         `json:"init_start_stop,omitempty"`
+	InitLoadCycle     int64         `json:"init_load_cycle,omitempty"`
+}
+
+// SmartCounters records which counter values were supplied by SMART, including zeros.
+// An empty mask identifies snapshots written before individual presence was recorded.
+type SmartCounters uint8
+
+const (
+	SmartCountersObserved SmartCounters = 1 << iota
+	SmartReallocated
+	SmartPending
+	SmartUncorrectable
+	SmartCRC
+	SmartStartStop
+	SmartLoadCycle
+)
+
+func (d DiskSmartDay) hasCounter(field SmartCounters) bool {
+	return d.ObservedCounters == 0 || d.ObservedCounters&field != 0
 }
 
 // DiskSmartDelta 反映近 N 天（默认 7 天）某块物理硬盘关键健康计数的变化量。
@@ -288,26 +307,48 @@ func (s *DiskSmartStore) Record(snap DiskSmartDay) error {
 		if snap.TotalWrittenBytes == 0 && prev.TotalWrittenBytes > 0 {
 			snap.TotalWrittenBytes = prev.TotalWrittenBytes
 		}
-		if snap.ReallocatedSectorCt == 0 && prev.ReallocatedSectorCt > 0 {
-			snap.ReallocatedSectorCt = prev.ReallocatedSectorCt
-		}
-		if snap.UncorrectableSectorCt == 0 && prev.UncorrectableSectorCt > 0 {
-			snap.UncorrectableSectorCt = prev.UncorrectableSectorCt
-		}
-		if !snapHasAttrs && snap.PendingSectorCt == 0 && prev.PendingSectorCt > 0 {
-			snap.PendingSectorCt = prev.PendingSectorCt
-		}
-		if snap.UDMACRCErrorCt == 0 && prev.UDMACRCErrorCt > 0 {
-			snap.UDMACRCErrorCt = prev.UDMACRCErrorCt
-		}
-		if snap.StartStopCount == 0 && prev.StartStopCount > 0 {
-			snap.StartStopCount = prev.StartStopCount
+		newCounters := snap.ObservedCounters
+		if newCounters != 0 {
+			keepCounter := func(field SmartCounters, reading, initial *int64, prevReading int64) {
+				if !prev.hasCounter(field) && snap.hasCounter(field) {
+					// The first observed value for this field is its baseline for today.
+					*initial = *reading
+				}
+				if !snap.hasCounter(field) && prev.hasCounter(field) && prevHasAttrs {
+					*reading = prevReading
+					newCounters |= field
+				}
+			}
+			keepCounter(SmartReallocated, &snap.ReallocatedSectorCt, &snap.InitReallocated, prev.ReallocatedSectorCt)
+			keepCounter(SmartPending, &snap.PendingSectorCt, &snap.InitPending, prev.PendingSectorCt)
+			keepCounter(SmartUncorrectable, &snap.UncorrectableSectorCt, &snap.InitUncorrectable, prev.UncorrectableSectorCt)
+			keepCounter(SmartCRC, &snap.UDMACRCErrorCt, &snap.InitCRC, prev.UDMACRCErrorCt)
+			keepCounter(SmartStartStop, &snap.StartStopCount, &snap.InitStartStop, prev.StartStopCount)
+			keepCounter(SmartLoadCycle, &snap.LoadCycleCount, &snap.InitLoadCycle, prev.LoadCycleCount)
+			snap.ObservedCounters = newCounters
+		} else {
+			// Legacy callers did not distinguish missing fields from zero.
+			if snap.ReallocatedSectorCt == 0 && prev.ReallocatedSectorCt > 0 {
+				snap.ReallocatedSectorCt = prev.ReallocatedSectorCt
+			}
+			if snap.UncorrectableSectorCt == 0 && prev.UncorrectableSectorCt > 0 {
+				snap.UncorrectableSectorCt = prev.UncorrectableSectorCt
+			}
+			if !snapHasAttrs && snap.PendingSectorCt == 0 && prev.PendingSectorCt > 0 {
+				snap.PendingSectorCt = prev.PendingSectorCt
+			}
+			if snap.UDMACRCErrorCt == 0 && prev.UDMACRCErrorCt > 0 {
+				snap.UDMACRCErrorCt = prev.UDMACRCErrorCt
+			}
+			if snap.StartStopCount == 0 && prev.StartStopCount > 0 {
+				snap.StartStopCount = prev.StartStopCount
+			}
+			if snap.LoadCycleCount == 0 && prev.LoadCycleCount > 0 {
+				snap.LoadCycleCount = prev.LoadCycleCount
+			}
 		}
 		if snap.PowerCycleCount == 0 && prev.PowerCycleCount > 0 {
 			snap.PowerCycleCount = prev.PowerCycleCount
-		}
-		if snap.LoadCycleCount == 0 && prev.LoadCycleCount > 0 {
-			snap.LoadCycleCount = prev.LoadCycleCount
 		}
 		if snap.UsedPercent == nil && prev.UsedPercent != nil {
 			snap.UsedPercent = cloneIntPtr(prev.UsedPercent)
@@ -335,6 +376,7 @@ func (s *DiskSmartStore) Record(snap DiskSmartDay) error {
 			prev.DiskID == snap.DiskID &&
 			prev.HasInit == snap.HasInit &&
 			prev.HasAttrData == snap.HasAttrData &&
+			prev.ObservedCounters == snap.ObservedCounters &&
 			intPtrEqual(prev.UsedPercent, snap.UsedPercent) &&
 			intPtrEqual(prev.AvailableSpare, snap.AvailableSpare) {
 			if s.dirty {
@@ -395,15 +437,25 @@ func (s *DiskSmartStore) Delta(device string, cur DiskSmartDay, windowDays int) 
 	today := localNow.Format("2006-01-02")
 	var base DiskSmartDay
 	hasBase := false
+	counterFields := [...]SmartCounters{SmartReallocated, SmartPending, SmartUncorrectable, SmartCRC, SmartLoadCycle, SmartStartStop}
+	var counterBases [len(counterFields)]*DiskSmartDay
+	observe := func(rec *DiskSmartDay) {
+		if !hasBase || rec.Date < base.Date {
+			base = *rec
+			hasBase = true
+		}
+		for i, field := range counterFields {
+			if cur.hasCounter(field) && rec.hasCounter(field) && (counterBases[i] == nil || rec.Date < counterBases[i].Date) {
+				counterBases[i] = rec
+			}
+		}
+	}
+
 	// 1. 优先扫描当前设备桶（同日期平局严格优先保留当前盘符记录）
 	if byDate := s.data[device]; len(byDate) > 0 {
 		for d, rec := range byDate {
 			if d >= cutoff && d <= today && sameDiskIdentity(*rec, cur) && hasMeaningfulSmartAttrs(*rec) {
-				if !hasBase || d < base.Date {
-					base = *rec
-					base.Date = d
-					hasBase = true
-				}
+				observe(rec)
 			}
 		}
 	}
@@ -420,11 +472,7 @@ func (s *DiskSmartStore) Delta(device string, cur DiskSmartDay, windowDays int) 
 			byDate := s.data[devKey]
 			for d, rec := range byDate {
 				if d >= cutoff && d <= today && rec.DiskID != "" && sameDiskID(rec.DiskID, cur.DiskID) && hasMeaningfulSmartAttrs(*rec) {
-					if !hasBase || d < base.Date {
-						base = *rec
-						base.Date = d
-						hasBase = true
-					}
+					observe(rec)
 				}
 			}
 		}
@@ -451,31 +499,31 @@ func (s *DiskSmartStore) Delta(device string, cur DiskSmartDay, windowDays int) 
 		return 0
 	}
 
-	bRealloc := base.ReallocatedSectorCt
-	bPending := base.PendingSectorCt
-	bUncorr := base.UncorrectableSectorCt
-	bCRC := base.UDMACRCErrorCt
-	bLoad := base.LoadCycleCount
-	bStart := base.StartStopCount
+	var deltas [len(counterFields)]int64
+	current := [...]int64{cur.ReallocatedSectorCt, cur.PendingSectorCt, cur.UncorrectableSectorCt, cur.UDMACRCErrorCt, cur.LoadCycleCount, cur.StartStopCount}
+	for i, candidate := range counterBases {
+		if candidate == nil {
+			continue
+		}
+		counts := [...]int64{candidate.ReallocatedSectorCt, candidate.PendingSectorCt, candidate.UncorrectableSectorCt, candidate.UDMACRCErrorCt, candidate.LoadCycleCount, candidate.StartStopCount}
+		if candidate.HasInit {
+			counts = [...]int64{candidate.InitReallocated, candidate.InitPending, candidate.InitUncorrectable, candidate.InitCRC, candidate.InitLoadCycle, candidate.InitStartStop}
+		}
+		deltas[i] = nonNeg(current[i], counts[i])
+	}
 	bWritten := base.TotalWrittenBytes
 	if base.HasInit {
-		bRealloc = base.InitReallocated
-		bPending = base.InitPending
-		bUncorr = base.InitUncorrectable
-		bCRC = base.InitCRC
-		bLoad = base.InitLoadCycle
-		bStart = base.InitStartStop
 		bWritten = base.InitWrittenBytes
 	}
 
 	return DiskSmartDelta{
 		BaselineDays:       baseDays,
-		ReallocatedDelta:   nonNeg(cur.ReallocatedSectorCt, bRealloc),
-		PendingDelta:       nonNeg(cur.PendingSectorCt, bPending),
-		UncorrectableDelta: nonNeg(cur.UncorrectableSectorCt, bUncorr),
-		CRCDelta:           nonNeg(cur.UDMACRCErrorCt, bCRC),
-		LoadCycleDelta:     nonNeg(cur.LoadCycleCount, bLoad),
-		StartStopDelta:     nonNeg(cur.StartStopCount, bStart),
+		ReallocatedDelta:   deltas[0],
+		PendingDelta:       deltas[1],
+		UncorrectableDelta: deltas[2],
+		CRCDelta:           deltas[3],
+		LoadCycleDelta:     deltas[4],
+		StartStopDelta:     deltas[5],
 		WrittenDeltaBytes:  nonNeg(cur.TotalWrittenBytes, bWritten),
 	}
 }

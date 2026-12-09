@@ -323,6 +323,7 @@
       <div class="brand-name-row">
         <strong class="brand-name">NasVital</strong>
         <span class="brand-ver" id="headerVerBadge" title="当前运行的 NasVital 版本号">v—</span>
+        <span class="mini-pill" id="demoModeBadge" hidden>演示数据</span>
       </div>
       <small class="brand-sub">系统硬件监测面板</small>
     </div>
@@ -424,6 +425,7 @@
 </div>
 
 <main class="page" id="mainContent">
+  <p class="mini muted" id="archiveSourceNotice" hidden>检测到旧版演示归档。原文件已保留，当前页面从隔离后的真实采集归档读取历史。</p>
   <div class="alert-banner" id="connBanner" role="alert" hidden>
     <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
     <span class="alert-banner-text" id="connBannerText"></span>
@@ -502,8 +504,8 @@
               <b id="lifespanRateVal">—</b>
             </div>
             <div class="lifespan-kv">
-              <span id="lifespanTodayLabel">今日已写 / 实时速度</span>
-              <b id="lifespanInstantVs24h">—</b>
+              <span id="lifespanWriteLabel">系统盘写入</span>
+              <a class="lifespan-write-link" id="showSystemWrite" href="#telemetryPanel">查看写入统计</a>
             </div>
             <div class="lifespan-kv">
               <span id="lifespanBudgetLabel">参考颗粒与容量</span>
@@ -539,30 +541,24 @@
           </div>
         </article>
 
-        <!-- 下卡：系统盘写入遥测与日写负荷统一单卡 -->
-        <article class="gpanel telemetry-panel" id="telemetryPanel">
+        <article class="gpanel telemetry-panel" id="telemetryPanel" aria-labelledby="writeTelemetryHeading">
           <div class="gpanel-head wrap-head">
-            <span class="gpanel-title">系统盘写入遥测与日写负荷</span>
-            <span class="gpanel-hint mono" id="statWriteRateHint">—</span>
+            <h3 class="gpanel-title daily-io-heading" id="writeTelemetryHeading">所选磁盘写入统计</h3>
+            <a class="gpanel-hint mono write-device-link" id="statWriteRateHint" href="#dailyIoDeviceSelect" title="选择分析磁盘">等待选盘</a>
           </div>
+          <div class="seg-group write-period-controls" data-write-period-controls role="group" aria-label="所选磁盘写入统计周期"></div>
           <div class="telemetry-split">
             <div class="telemetry-write-col">
               <div class="telemetry-write-top">
-                <div class="telemetry-num-wrap">
-                  <strong class="telemetry-big" id="statWrite24Val">--</strong>
-                  <span class="telemetry-unit" id="statWrite24Unit"></span>
-                </div>
-                <span class="telemetry-cap" id="statWrite24Title">近 24 小时写入量</span>
+                <div class="telemetry-num-wrap"><strong class="telemetry-big" id="statWrite24Val">—</strong><span class="telemetry-unit" id="statWrite24Unit"></span></div>
+                <span class="telemetry-cap" id="statWrite24Title">当前写入速率</span>
               </div>
-              <div class="stat-spark-foot" id="statWriteSpark"></div>
+              <div class="stat-sub-line" id="statWriteCoverage"></div>
             </div>
-            <div class="telemetry-dwpd-col">
-              <div class="telemetry-dwpd-head">
-                <span class="telemetry-dwpd-label">系统盘日写负荷</span>
-                <span class="diag-pill sm unknown" id="statDwpdBadge">—</span>
-              </div>
-              <strong class="telemetry-dwpd-val unknown" id="statDwpdVal">--</strong>
-              <span class="telemetry-dwpd-sub" id="statDwpdSub">等待 /proc/diskstats</span>
+            <div class="telemetry-secondary-col">
+              <span class="telemetry-secondary-label" id="statWriteSecondaryLabel">最近实测写入</span>
+              <strong class="telemetry-secondary-val" id="statWriteSecondary">—</strong>
+              <span class="telemetry-secondary-sub" id="statWriteSecondaryNote"></span>
             </div>
           </div>
         </article>
@@ -599,7 +595,7 @@
       <article class="gpanel chart-panel">
         <div class="gpanel-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">实时写入速度曲线</span>
+            <span class="gpanel-title">系统盘实时写入速度</span>
             <span class="gpanel-sub-badge" id="bpsWindowBadge">实时采样</span>
           </div>
           <button class="icon-mini-btn" type="button" id="bpsTableBtn" aria-expanded="false" aria-controls="bpsTableWrap" title="切换数据表格视图">表格</button>
@@ -614,7 +610,7 @@
       <article class="gpanel chart-panel">
         <div class="gpanel-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">每秒写入次数曲线（IOPS）</span>
+            <span class="gpanel-title">系统盘实时写入 IOPS</span>
             <span class="gpanel-sub-badge" id="iopsWindowBadge">实时采样</span>
           </div>
           <button class="icon-mini-btn" type="button" id="iopsTableBtn" aria-expanded="false" aria-controls="iopsTableWrap" title="切换数据表格视图">表格</button>
@@ -626,76 +622,112 @@
         <div id="iopsTableWrap" class="table-wrap" hidden></div>
       </article>
 
-      <article class="gpanel chart-panel">
+      <article class="gpanel chart-panel" id="partitionWriteCard" aria-labelledby="partitionWriteHeading">
         <div class="gpanel-head wrap-head">
-          <span class="gpanel-title">热点分区与挂载目录占比</span>
-          <div class="seg-group" role="group" aria-label="分区对比指标口径">
-            <button class="seg-btn" type="button" data-part-mode="24h" aria-pressed="true">24h 写入</button>
-            <button class="seg-btn" type="button" data-part-mode="bps" aria-pressed="false">当前速度</button>
-            <button class="seg-btn" type="button" data-part-mode="ext4" aria-pressed="false" id="partModeExt4Btn" title="读取 Linux ext4 超级块自系统分区建盘以来的跨重启累计写入总量">历史累计</button>
-          </div>
+          <h3 class="gpanel-title daily-io-heading" id="partitionWriteHeading">分区写入与占比</h3>
+          <a class="gpanel-sub-badge mono write-device-link" id="partitionWriteDevice" href="#dailyIoDeviceSelect" title="选择分析磁盘">—</a>
         </div>
-        <div class="part-hotspot-banner" id="partTopHint">分析热点写入分区与挂载点…</div>
-        <div id="partCompareHost" class="part-compare-host">
-          <div class="empty-inline">暂无分区写入统计…</div>
-        </div>
+        <div class="seg-group write-period-controls" data-write-period-controls role="group" aria-label="分区写入周期"></div>
+        <div class="part-hotspot-banner" id="partTopHint">等待分区采样</div>
+        <div id="partCompareHost" class="part-compare-host"></div>
+        <details class="sensor-details" id="partitionExt4Details" hidden>
+          <summary>ext4 分区建盘累计</summary>
+          <p class="mini muted">各分区从自身建盘起累计，统计窗口各自独立。</p>
+          <div class="table-wrap telemetry-table" id="partitionExt4Table" tabindex="0" role="region" aria-label="ext4 分区建盘累计表"></div>
+        </details>
       </article>
     </div>
 
     <!-- Row 2.5: 7 + 5 长期每日写入柱状图（支持 30/90/180/365 天与全盘切换） + 实时写入元凶排行 -->
-    <div class="dash-grid">
-      <article class="gpanel span-7 chart-panel" id="dailyIoCard">
+    <div class="dash-grid daily-io-pair">
+      <article class="gpanel span-7 chart-panel" id="dailyIoCard" aria-labelledby="writeWindowHeading">
         <div class="gpanel-head wrap-head">
-          <div class="gpanel-title-row">
-            <span class="gpanel-title" id="dailyIoTitle">近 30 天每日写入量（GB/天）</span>
-            <span class="gpanel-sub-badge" id="dailyIoBadge">长期统计</span>
-          </div>
-          <div class="head-tools">
-            <label class="visually-hidden" for="dailyIoDeviceSelect">选择查看每日写入量的磁盘</label>
-            <select class="mini-select" id="dailyIoDeviceSelect" title="切换查看系统盘或任意物理硬盘的每日写入历史"></select>
-            <div class="seg-group" role="group" aria-label="每日写入统计周期">
-              <button class="seg-btn" type="button" data-daily-io-days="30" aria-pressed="true">30天</button>
-              <button class="seg-btn" type="button" data-daily-io-days="90" aria-pressed="false">90天</button>
-              <button class="seg-btn" type="button" data-daily-io-days="180" aria-pressed="false">180天</button>
-              <button class="seg-btn" type="button" data-daily-io-days="365" aria-pressed="false">365天</button>
+          <h3 class="gpanel-title daily-io-heading" id="writeWindowHeading">整盘写入趋势</h3>
+          <span class="gpanel-sub-badge" id="dailyIoDemo" hidden>演示数据</span>
+        </div>
+        <div class="daily-io-controls">
+          <label class="mini muted" for="dailyIoDeviceSelect">分析磁盘</label>
+          <select class="mini-select" id="dailyIoDeviceSelect"></select>
+        </div>
+        <div class="seg-group write-period-controls" data-write-period-controls role="group" aria-label="整盘写入趋势周期"></div>
+        <dl class="daily-io-summary daily-io-short-summary" id="dailyIoShortSummary">
+          <div><dt>今日写入</dt><dd id="dailyIoToday">—</dd><dd class="metric-coverage" id="dailyIoTodayCoverage">未采到记录</dd></div>
+          <div><dt>过去 24 小时写入</dt><dd id="dailyIoRolling">—</dd><dd class="metric-coverage" id="dailyIoRollingCoverage">等待采样</dd></div>
+        </dl>
+        <div class="write-window-readout">
+          <span id="writeWindowMetricLabel">当前写入速率</span>
+          <strong id="writeWindowMetric">—</strong>
+          <span class="muted" id="writeWindowCoverage"></span>
+        </div>
+        <div id="writeWindowChart" class="ts-chart-host"><div class="empty-inline">等待磁盘采样…</div></div>
+        <details class="sensor-details" id="writeWindowSamples" hidden>
+          <summary>分时数据</summary>
+          <div id="writeWindowTable" class="table-wrap telemetry-table" role="region" aria-label="整盘分时写入表" tabindex="0"></div>
+        </details>
+        <p class="mini muted write-window-note" id="writeWindowNote">等待磁盘采样</p>
+        <details class="sensor-details daily-io-archive" id="dailyArchive">
+          <summary>每日写入归档</summary>
+          <div class="daily-io-archive-body">
+            <p class="mini muted write-window-note">按主机自然日归档。选择一天可查看对应日期的整机进程排行。</p>
+            <h4 class="gpanel-title daily-io-heading" id="dailyIoTitle">近 30 天每日写入量</h4>
+            <div class="daily-io-controls">
+              <div class="seg-group" role="group" aria-label="每日写入统计周期">
+                <button class="seg-btn" type="button" data-daily-io-days="30" aria-pressed="true">30天</button>
+                <button class="seg-btn" type="button" data-daily-io-days="90" aria-pressed="false">90天</button>
+                <button class="seg-btn" type="button" data-daily-io-days="180" aria-pressed="false">180天</button>
+                <button class="seg-btn" type="button" data-daily-io-days="365" aria-pressed="false">365天</button>
+              </div>
+              <button class="icon-mini-btn" type="button" id="dailyIoTableBtn" aria-expanded="false" aria-controls="dailyIoTableWrap">表格与日期</button>
             </div>
-            <span class="mini-pill" id="dailyIoAvgPill">均值 —</span>
-            <button class="icon-mini-btn" type="button" id="dailyIoTableBtn" aria-expanded="false" aria-controls="dailyIoTableWrap" title="切换每日写入数据表格">表格</button>
+            <dl class="daily-io-summary">
+              <div><dt>累计写入</dt><dd id="dailyIoTotal">—</dd></div>
+              <div><dt>计数覆盖时长</dt><dd id="dailyIoDuration">—</dd></div>
+              <div><dt>实测折算日均</dt><dd id="dailyIoMeasuredAvg">—</dd></div>
+            </dl>
+            <div id="dailyIoChartHost" class="daily-io-chart-host">
+              <div class="empty-inline">正在加载每日写入记录…</div>
+            </div>
+            <div class="daily-io-foot" id="dailyIoFoot"></div>
+            <details class="daily-io-details" id="dailyIoDetails" hidden>
+              <summary>统计口径</summary>
+              <p>折算日均使用有时长记录的写入差值，除以计数覆盖时长，再乘 24 小时。若程序暂停前后的同日计数仍可核对，覆盖时长可包含停采间隔。新版采样跳过跨零点的差值，旧归档保留原有口径。</p>
+              <p id="dailyIoUnpaired" hidden></p>
+              <p id="dailyIoReference"></p>
+            </details>
+            <div id="dailyIoTableWrap" class="daily-io-tables" hidden>
+              <details class="daily-io-details" id="dailyIoGrouped" hidden>
+                <summary>分组汇总</summary>
+                <div class="table-wrap" id="dailyIoGroupedBody" role="region" aria-label="分组写入汇总" tabindex="0"></div>
+              </details>
+              <div class="table-wrap" id="dailyIoDayTable" role="region" aria-label="每日写入记录" tabindex="0"></div>
+            </div>
           </div>
-        </div>
-        <div id="dailyIoChartHost" class="daily-io-chart-host">
-          <div class="empty-inline">正在加载每日写入记录…</div>
-        </div>
-        <div class="daily-io-foot" id="dailyIoFoot">按自然日持久化全盘累计写入量（含物理硬盘），异常高写日自动以橙色柱高亮提示，保存时长可在「设置」中自定义。</div>
-        <div id="dailyIoTableWrap" class="table-wrap" hidden></div>
+        </details>
       </article>
 
       <article class="gpanel span-5 writers-card" id="writersCard">
         <div class="gpanel-head wrap-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">写入排行（进程 / 容器）</span>
-            <span class="gpanel-sub-badge" id="writersBadge">Top 10</span>
+            <h3 class="gpanel-title daily-io-heading" id="writersTitle" tabindex="-1">进程写入排行（含容器）</h3>
+            <span class="gpanel-sub-badge" id="writersBadge"></span>
+            <span class="gpanel-sub-badge" id="writersDemo" hidden>演示数据</span>
           </div>
           <div class="head-tools">
-            <div class="seg-group" role="group" aria-label="写入排行统计周期">
-              <button class="seg-btn" type="button" data-writers-period="live" aria-pressed="true">实时</button>
-              <button class="seg-btn" type="button" data-writers-period="day" aria-pressed="false">今日</button>
-              <button class="seg-btn" type="button" data-writers-period="month" aria-pressed="false">本月</button>
-              <button class="seg-btn" type="button" data-writers-period="total" aria-pressed="false">总累计</button>
-            </div>
+            <div class="seg-group write-period-controls" data-write-period-controls role="group" aria-label="进程写入排行周期"></div>
           </div>
         </div>
-        <div class="writers-scope-bar">
-          <div class="seg-group writers-target-seg" role="group" aria-label="按目标磁盘筛选写入排行">
-            <button class="seg-btn" id="writersTargetSysBtn" type="button" data-writers-target="sysdisk" aria-pressed="true"><span id="writersTargetSysLabel">系统盘 (eMMC)</span><span class="seg-count" id="writersCntSys">0</span></button>
-            <button class="seg-btn" type="button" data-writers-target="datadisk" aria-pressed="false">用户硬盘<span class="seg-count" id="writersCntData">0</span></button>
-            <button class="seg-btn" type="button" data-writers-target="all" aria-pressed="false">全部<span class="seg-count" id="writersCntAll">0</span></button>
-          </div>
+        <div class="seg-group writers-target-seg" role="group" aria-label="按磁盘线索筛选写入排行">
+          <button class="seg-btn" type="button" data-writers-target="all" aria-pressed="true" aria-controls="writersListHost">全部<span class="seg-count">—</span></button>
+          <button class="seg-btn" type="button" data-writers-target="sysdisk" aria-pressed="false" aria-controls="writersListHost">系统盘线索<span class="seg-count">—</span></button>
+          <button class="seg-btn" type="button" data-writers-target="datadisk" aria-pressed="false" aria-controls="writersListHost">数据盘线索<span class="seg-count">—</span></button>
+          <button class="seg-btn" type="button" data-writers-target="mixed" aria-pressed="false" aria-controls="writersListHost">混合线索<span class="seg-count">—</span></button>
+          <button class="seg-btn" type="button" data-writers-target="unknown" aria-pressed="false" aria-controls="writersListHost">未归属<span class="seg-count">—</span></button>
         </div>
         <div class="writers-sub-bar">
-          <span class="mini muted" id="writersSubHint">实时速率 · 仅显示落盘至系统盘/eMMC 的进程（避免与用户盘写入混淆）</span>
+          <p class="mini muted" id="writersSubHint">实时写入速率</p>
+          <p class="mini muted" id="writersScope">统计范围为整机。数值按进程计量，磁盘线索用于筛选。</p>
         </div>
-        <div id="writersListHost" class="writers-list">
+        <div id="writersListHost" class="writers-list" role="region" aria-labelledby="writersTitle" aria-describedby="writersSubHint writersScope" tabindex="0">
           <div class="empty-inline">正在采样宿主机写入进程…</div>
         </div>
       </article>
@@ -809,11 +841,22 @@
       </article>
     </div>
 
-    <div class="panel-2grid">
+    <div class="system-history-controls">
+      <span id="systemHistoryLabel">负载与流量周期</span>
+      <div class="seg-group" role="group" aria-labelledby="systemHistoryLabel">
+        <button class="seg-btn" type="button" data-system-period="live" aria-pressed="true">实时</button>
+        <button class="seg-btn" type="button" data-system-period="today" aria-pressed="false">今日</button>
+        <button class="seg-btn" type="button" data-system-period="24h" aria-pressed="false">过去 24 小时</button>
+        <button class="seg-btn" type="button" data-system-period="7d" aria-pressed="false">近 7 天</button>
+        <button class="seg-btn" type="button" data-system-period="30d" aria-pressed="false">近 30 天</button>
+      </div>
+      <p class="stat-sub-line" id="systemHistoryNotice" role="status"></p>
+    </div>
+    <div class="panel-2grid" id="systemTimeseries">
       <article class="gpanel chart-panel">
-        <div class="gpanel-head">
+        <div class="gpanel-head wrap-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">CPU 细粒度与内存利用率曲线（%）</span>
+            <h3 class="gpanel-title daily-io-heading">CPU 与内存利用率（%）</h3>
             <span class="gpanel-sub-badge" id="sysLoadWindowBadge">实时采样</span>
           </div>
           <button class="icon-mini-btn" type="button" id="sysLoadTableBtn" aria-expanded="false" aria-controls="sysLoadTableWrap" title="切换负载数据表格">表格</button>
@@ -822,13 +865,13 @@
           <div class="empty-inline">正在采集系统负载趋势…</div>
         </div>
         <div id="sysLoadLegendHost" class="legend-table-wrap"></div>
-        <div id="sysLoadTableWrap" class="table-wrap" hidden></div>
+        <div id="sysLoadTableWrap" class="table-wrap telemetry-table" role="region" aria-label="CPU 与内存数据表" tabindex="0" hidden></div>
       </article>
 
       <article class="gpanel chart-panel">
-        <div class="gpanel-head">
+        <div class="gpanel-head wrap-head">
           <div class="gpanel-title-row">
-            <span class="gpanel-title">主机网络吞吐速率曲线（RX / TX）</span>
+            <h3 class="gpanel-title daily-io-heading" id="sysNetChartTitle">主机网络吞吐速率（RX / TX）</h3>
             <span class="gpanel-sub-badge" id="sysNetWindowBadge">实时采样</span>
           </div>
           <button class="icon-mini-btn" type="button" id="sysNetTableBtn" aria-expanded="false" aria-controls="sysNetTableWrap" title="切换网络吞吐数据表格">表格</button>
@@ -837,39 +880,46 @@
           <div class="empty-inline">正在采集网卡实时吞吐…</div>
         </div>
         <div id="sysNetLegendHost" class="legend-table-wrap"></div>
-        <div id="sysNetTableWrap" class="table-wrap" hidden></div>
+        <div id="sysNetTableWrap" class="table-wrap telemetry-table" role="region" aria-label="主机网络数据表" tabindex="0" hidden></div>
+        <details class="sensor-details" id="containerTrafficDetails">
+          <summary>容器流量 <span id="containerTrafficPeriod">· 今日</span></summary>
+          <p class="stat-sub-line" id="containerTrafficNotice" role="status"></p>
+          <div id="containerTrafficTable" class="table-wrap telemetry-table" role="region" aria-label="容器流量统计表" tabindex="0" hidden></div>
+          <ul class="container-traffic-excluded" id="containerTrafficExcluded" hidden></ul>
+        </details>
       </article>
     </div>
 
-    <div class="dash-grid sys-thermal-fan-grid" id="sysThermalFanGrid">
-      <article class="gpanel span-7 sys-thermal-card">
+    <div class="dash-grid sys-thermal-fan-grid">
+      <article class="gpanel span-7 sys-thermal-card" aria-labelledby="sysTempHeading">
         <div class="gpanel-head wrap-head">
-          <div class="gpanel-title-row">
-            <span class="gpanel-title">温度传感器与主板温区</span>
-            <span class="gpanel-sub-badge" id="sysTempCountBadge">—</span>
-          </div>
-          <div class="thermal-head-actions">
-            <button class="icon-mini-btn" type="button" id="sysTempExpandBtn" hidden aria-expanded="false" aria-controls="sysTempBody">展开全部</button>
-            <span class="mini-pill" id="sysTempBadge">—</span>
-          </div>
+          <h3 class="gpanel-title" id="sysTempHeading">设备温度</h3>
+          <span class="mini-pill" id="sysTempBadge">—</span>
         </div>
         <div id="sysTempBody" class="sys-thermal-grid">
           <div class="empty-inline">正在读取温度传感器…</div>
         </div>
-        <div id="sysTempFoldBar" class="thermal-fold-bar" hidden></div>
+        <details class="sensor-details" id="sysTempDetails" hidden>
+          <summary>温度传感器详情<span id="sysTempDetailsCount"></span></summary>
+          <div id="sysTempDetailBody"></div>
+        </details>
       </article>
 
-      <article class="gpanel span-5 sys-fan-card">
+      <article class="gpanel span-5 sys-fan-card" aria-labelledby="sysFanHeading">
         <div class="gpanel-head wrap-head">
-          <div class="gpanel-title-row">
-            <span class="gpanel-title">机箱与散热风扇</span>
-            <span class="gpanel-sub-badge" id="sysFanModeBadge">—</span>
+          <h3 class="gpanel-title" id="sysFanHeading">风扇转速</h3>
+          <div class="head-tools">
+            <span class="mini-pill" id="sysFanBadge">—</span>
+            <button class="icon-mini-btn fan-motion-button" id="sysFanMotion" type="button" aria-controls="sysFansBody" hidden>暂停动画</button>
           </div>
-          <span class="mini-pill" id="sysFanBadge">—</span>
         </div>
-        <div id="sysFansBody" class="sys-fans-grid">
+        <div id="sysFansBody">
           <div class="empty-inline">正在读取风扇转速…</div>
         </div>
+        <details class="sensor-details" id="sysFanDetails" hidden>
+          <summary>风扇信号详情<span id="sysFanDetailsCount"></span></summary>
+          <div id="sysFanDetailBody"></div>
+        </details>
       </article>
     </div>
   </section>
@@ -1397,6 +1447,7 @@
 
     <div class="modal-head-stack">
       <h2 class="modal-title" id="reportTitle">脱敏硬件体检报告</h2>
+      <p class="modal-sub" id="reportDemoNotice" role="status" hidden>演示数据 · 此报告展示模拟读数。</p>
       <p class="modal-sub">已自动隐去 IP/IPv6、MAC、个人账号/手机号路径与磁盘序列号，适合发朋友圈、群聊或论坛求助。</p>
     </div>
 

@@ -28,7 +28,7 @@ services:
       # - EMMCGUARD_RESET_AUTH=true
     # 开启后可读取：1) NVMe/SATA/桥接 eMMC 磁盘 SMART（对机械盘默认启用 -n standby 与避让 drivetemp，USB 外接盘默认跳过防止超时复位）；
     # 2) 宿主机进程写入排行与活跃文件路径（/proc/<pid>/io）；3) ext4 超级块分区建盘时间（s_mkfs_time）与累计写入。
-    # 如 NAS 不支持特权模式，删掉下面这一行也能正常运行，上述三项会优雅降级，原生 eMMC、CPU/内存/网络/温度与盘级实时读写不受影响。
+    # 如 NAS 不支持特权模式，可移除下面这一行；权限不足或无法核对的指标会显示缺测。
     privileged: true
     # 可选（推荐标准 Docker CLI 用户开启，限制容器 stdout 日志体积上限）：
     # logging:

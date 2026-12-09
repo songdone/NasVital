@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"emmcguard/internal/containertraffic"
 	"emmcguard/internal/diskstats"
 	"emmcguard/internal/emmc"
 	"emmcguard/internal/health"
@@ -45,39 +46,47 @@ type Config struct {
 	Retain       time.Duration // 历史保留时长
 	MinGap       time.Duration // 同设备落盘最小间隔
 	WebFS        fs.FS         // 内嵌的前端静态文件
-	Version       string
-	Demo          bool   // 演示模式：用虚构数据展示界面，不读取真实硬件（预览/开发用，生产不要开启）
-	ResetAuth     bool   // 启动时强制重置登录密码并回到首次部署账号初始化页
-	InitAuthUser  string // 可选：首次部署时通过环境变量直接预置登录用户名（防止公网部署初始化空窗）
-	InitAuthPass  string // 可选：首次部署时通过环境变量直接预置登录密码
+	Version      string
+	Demo         bool   // 演示模式：用虚构数据展示界面，不读取真实硬件（预览/开发用，生产不要开启）
+	ResetAuth    bool   // 启动时强制重置登录密码并回到首次部署账号初始化页
+	InitAuthUser string // 可选：首次部署时通过环境变量直接预置登录用户名（防止公网部署初始化空窗）
+	InitAuthPass string // 可选：首次部署时通过环境变量直接预置登录密码
 }
 
 // Server 持有运行时状态：最近一次扫描结果的缓存，以及历史存储。
 type Server struct {
-	cfg          Config
-	hist         *store.History
-	dailyIO      *store.DailyIOStore
-	smartDaily   *store.DiskSmartStore
-	writersDaily *store.WritersDailyStore
-	settings     *store.SettingsStore
-	auth         *store.AuthStore
-	loginLimiter *loginRateLimiter
-	authSem      chan struct{}
-	mu           sync.RWMutex
-	last       []emmc.Device
-	lastErr    string
-	lastAt     time.Time
+	cfg             Config
+	hist            *store.History
+	dailyIO         *store.DailyIOStore
+	smartDaily      *store.DiskSmartStore
+	writersDaily    *store.WritersDailyStore
+	writersWindow   *store.WriterWindowStore
+	archiveIsolated bool
+	settings        *store.SettingsStore
+	auth            *store.AuthStore
+	loginLimiter    *loginRateLimiter
+	authSem         chan struct{}
+	mu              sync.RWMutex
+	last            []emmc.Device
+	lastErr         string
+	lastAt          time.Time
 
 	// 实时写入统计（独立于上面的寿命寄存器扫描，采样频率更高）。
-	ioMu      sync.Mutex
-	ioLastRaw map[string]diskstats.RawStat
-	ioLastAt  time.Time
-	ioSeries  map[string][]ioPoint  // 设备名 -> 最近若干个采样点（用于画速率/IOPS 折线图）
-	ioCum     map[string][]cumPoint // 设备名 -> 最近 24 小时的累计写入字节数快照（用于算 24h 总写入量/DWPD）
+	ioMu            sync.Mutex
+	ioLastRaw       map[string]diskstats.RawStat
+	ioLastDisk      map[string]diskstats.DiskMetadata
+	ioLastAt        time.Time
+	blockWrites     *store.BlockWriteStore
+	blockWriteDisks map[string]blockWriteDiskSample
+	blockWritesAt   time.Time
+	ioSeries        map[string][]ioPoint  // 设备名 -> 最近若干个采样点（用于画速率/IOPS 折线图）
+	ioCum           map[string][]cumPoint // 分区名 -> 最近 24 小时的累计写入字节数快照
 
-	iotopSampler    *iotop.Sampler
-	writersSampleMu sync.Mutex
+	iotopSampler     *iotop.Sampler
+	writersSampleMu  sync.Mutex
+	containerTraffic *containertraffic.Sampler
 
+	hostHistory *store.HostHistoryStore
 	sysSampler  *health.Sampler
 	sysMu       sync.RWMutex
 	sysLast     health.SystemInfo
@@ -87,31 +96,42 @@ type Server struct {
 
 	ext4Cache *ext4Cache
 
-	startedAt      time.Time
-	lastWebHit     atomic.Int64 // Unix 秒：最近一次前端请求时间，用于无人访问自动降频省电
-	lastWritersHit atomic.Int64 // Unix 秒：最近一次请求 /api/writers 时间，30s 无访问即暂停 /proc/<pid>/io 遍历
+	startedAt       time.Time
+	lastWebHit      atomic.Int64 // Unix 秒：最近一次前端请求时间，用于无人访问自动降频省电
+	lastWritersHit  atomic.Int64 // Unix 秒：最近一次请求含实时信息的 /api/writers 时间
 	smartMu         sync.Mutex
 	smartRunning    bool
 	smartNeedRerun  bool
 	lastManualSMART time.Time
 	settingsApplyMu sync.Mutex
 	appliedRetain   int
-	ctx            context.Context
-	cancel         context.CancelFunc
-	stopCh         chan struct{}
-	stopOnce       sync.Once
-	bgWG           sync.WaitGroup
-	srvMu          sync.Mutex
-	httpSrv        *http.Server
-	closed         bool
+	ctx             context.Context
+	cancel          context.CancelFunc
+	stopCh          chan struct{}
+	stopOnce        sync.Once
+	bgWG            sync.WaitGroup
+	srvMu           sync.Mutex
+	httpSrv         *http.Server
+	closed          bool
 
 	consentMu sync.Mutex
 }
 
 type ioPoint struct {
-	Time time.Time
-	Bps  float64 // 写入速率，字节/秒
-	Iops float64
+	Time     time.Time
+	Bps      float64 // 写入速率，字节/秒
+	Iops     float64 // 写入操作/秒
+	ReadBps  float64
+	ReadIops float64
+}
+
+func latestDiskIOPoint(points []ioPoint, now time.Time) (ioPoint, bool) {
+	if len(points) == 0 {
+		return ioPoint{}, false
+	}
+	last := points[len(points)-1]
+	age := now.Sub(last.Time)
+	return last, age >= 0 && age <= store.BlockWriteLiveFreshness
 }
 
 type cumPoint struct {
@@ -199,72 +219,104 @@ func New(cfg Config) (*Server, error) {
 	}
 	retainDur := time.Duration(retainDays) * 24 * time.Hour
 
-	h, err := store.Open(cfg.DataDir, retainDur, cfg.MinGap)
+	archiveDir, archiveIsolated, err := statisticsArchiveDir(cfg)
 	if err != nil {
 		return nil, err
 	}
-	dailyIO, err := store.OpenDailyIO(cfg.DataDir, retainDays)
+	h, err := store.Open(archiveDir, retainDur, cfg.MinGap)
+	if err != nil {
+		return nil, err
+	}
+	dailyIO, err := store.OpenDailyIO(archiveDir, retainDays)
 	if err != nil {
 		return nil, err
 	}
 	dailyIO.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
 
-	smartDaily, err := store.OpenDiskSmart(cfg.DataDir, retainDays)
+	smartDaily, err := store.OpenDiskSmart(archiveDir, retainDays)
 	if err != nil {
 		return nil, err
 	}
 	smartDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
-	writersDaily, err := store.OpenWritersDaily(cfg.DataDir, retainDays)
+	writersDaily, err := store.OpenWritersDaily(archiveDir, retainDays)
 	if err != nil {
 		return nil, err
 	}
 	writersDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	var writersWindow *store.WriterWindowStore
+	if !cfg.Demo {
+		writersWindow, err = store.OpenWriterWindow(cfg.DataDir)
+		if err != nil {
+			return nil, fmt.Errorf("读取进程写入历史：%w", err)
+		}
+		writersWindow.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	}
+	var blockWrites *store.BlockWriteStore
+	var hostHistory *store.HostHistoryStore
+	if !cfg.Demo {
+		hostHistory, err = store.OpenHostHistory(cfg.DataDir)
+		if err != nil {
+			return nil, fmt.Errorf("读取主机资源历史：%w", err)
+		}
+		hostHistory.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+		blockWrites, err = store.OpenBlockWrites(cfg.DataDir)
+		if err != nil {
+			return nil, fmt.Errorf("读取块设备写入历史：%w", err)
+		}
+		blockWrites.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	}
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 	s := &Server{
-		cfg:          cfg,
-		hist:         h,
-		dailyIO:      dailyIO,
-		smartDaily:   smartDaily,
-		writersDaily: writersDaily,
-		settings:     settingsStore,
-		auth:         authStore,
-		loginLimiter: newLoginRateLimiter(),
-		authSem:      make(chan struct{}, 4),
-		ioLastRaw:    make(map[string]diskstats.RawStat),
-		ioSeries:     make(map[string][]ioPoint),
-		ioCum:        make(map[string][]cumPoint),
-		iotopSampler: iotop.NewSampler(),
-		sysSampler:   health.NewSampler(),
-		ext4Cache:    newExt4Cache(),
-		startedAt:     time.Now(),
-		appliedRetain: retainDays,
-		ctx:           rootCtx,
-		cancel:        rootCancel,
-		stopCh:        make(chan struct{}),
+		cfg:              cfg,
+		hist:             h,
+		dailyIO:          dailyIO,
+		smartDaily:       smartDaily,
+		writersDaily:     writersDaily,
+		writersWindow:    writersWindow,
+		archiveIsolated:  archiveIsolated,
+		settings:         settingsStore,
+		auth:             authStore,
+		loginLimiter:     newLoginRateLimiter(),
+		authSem:          make(chan struct{}, 4),
+		ioLastRaw:        make(map[string]diskstats.RawStat),
+		ioSeries:         make(map[string][]ioPoint),
+		ioCum:            make(map[string][]cumPoint),
+		iotopSampler:     iotop.NewSampler(),
+		containerTraffic: containertraffic.New(os.Getenv("EMMCGUARD_DOCKER_STATS_SOCKET"), cfg.DataDir, cfg.Demo),
+		hostHistory:      hostHistory,
+		blockWrites:      blockWrites,
+		sysSampler:       health.NewSampler(),
+		ext4Cache:        newExt4Cache(),
+		startedAt:        time.Now(),
+		appliedRetain:    retainDays,
+		ctx:              rootCtx,
+		cancel:           rootCancel,
+		stopCh:           make(chan struct{}),
 	}
 	if cfg.Demo {
 		s.seedDemoHistory()
 		s.seedDemoDailyIO()
 		writersDaily.SeedDemo(time.Now())
 	} else {
-		// 依据宿主机真实全量挂载表对旧版 writers_daily.json 做一次性脱敏清洗与目标盘纠偏（不以容器内路径覆写已确认目标）
-		if allMounts := iotop.ResolveAllMounts(cfg.ProcRoot); len(allMounts) > 0 {
-			writersDaily.Reconcile(
-				iotop.SanitizeCmdline,
-				iotop.SanitizeText,
-				iotop.IsNoiseFile,
-				func(name, cmd, container string, files []string) (string, bool) {
-					return iotop.ClassifyWriterTargetForReconcile(name, cmd, container, files, allMounts)
-				},
-			)
-		}
+		allMounts := iotop.ResolveAllMounts(cfg.ProcRoot)
+		writersDaily.Reconcile(
+			iotop.SanitizeCmdline,
+			iotop.SanitizeText,
+			iotop.IsNoiseFile,
+			func(name, cmd, container string, files []string) (string, bool) {
+				if len(allMounts) == 0 {
+					return "", false
+				}
+				return iotop.ClassifyWriterTargetForReconcile(name, cmd, container, files, allMounts)
+			},
+		)
 		s.sampleSystem(true)
 	}
 	s.scanOnce()
 	return s, nil
 }
 
-// applyStorageSettings 将设置中的保存时长与落盘合并周期实时应用到三个持久化存储。
+// applyStorageSettings 将设置中的保存时长与落盘合并周期实时应用到持久化存储。
 func (s *Server) applyStorageSettings(st store.Settings, pruneNow bool) {
 	days := st.RetentionDays
 	if days <= 0 {
@@ -285,8 +337,17 @@ func (s *Server) applyStorageSettings(st store.Settings, pruneNow bool) {
 		s.writersDaily.SetRetainDays(days)
 		s.writersDaily.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
 	}
+	if s.writersWindow != nil {
+		s.writersWindow.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	}
+	if s.hostHistory != nil {
+		s.hostHistory.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	}
+	if s.blockWrites != nil {
+		s.blockWrites.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
+	}
 	if !st.EnableProcessIO && s.iotopSampler != nil {
-		s.iotopSampler.Reset()
+		s.resetWriterSampler()
 	}
 	if pruneNow {
 		s.pruneAll()
@@ -312,6 +373,11 @@ func (s *Server) pruneAll() {
 	if s.writersDaily != nil {
 		if err := s.writersDaily.Prune(); err != nil {
 			log.Printf("清理进程写入排行历史失败：%v", err)
+		}
+	}
+	if s.writersWindow != nil {
+		if err := s.writersWindow.Flush(time.Now()); err != nil {
+			log.Printf("清理进程写入观测失败：%v", err)
 		}
 	}
 }
@@ -354,9 +420,16 @@ func (s *Server) closeWithTimeout(waitBudget time.Duration) {
 	if s.writersDaily != nil {
 		_ = s.writersDaily.Flush()
 	}
+	if s.writersWindow != nil {
+		if err := s.writersWindow.Flush(time.Now()); err != nil {
+			log.Printf("保存进程写入观测失败：%v", err)
+		}
+	}
 	if s.smartDaily != nil {
 		_ = s.smartDaily.Flush()
 	}
+	s.flushHostHistory(time.Now(), true)
+	s.flushBlockWrites(time.Now(), true)
 }
 
 // Shutdown 优雅排空在途 HTTP 请求、立即取消在途 smartctl 探测并按剩余预算等待后台退出与刷盘。
@@ -426,7 +499,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/stats/monthly", s.handleStatsMonthly)
 	mux.HandleFunc("/api/events/recent", s.handleEventsRecent)
 	mux.HandleFunc("/api/system", s.handleSystem)
+	mux.HandleFunc("/api/system-history", s.handleSystemHistory)
+	mux.HandleFunc("/api/container-traffic", s.handleContainerTraffic)
 	mux.HandleFunc("/api/diskio", s.handleDiskIO)
+	mux.HandleFunc("/api/write-window", s.handleWriteWindow)
 	mux.HandleFunc("/api/daily-io", s.handleDailyIO)
 	mux.HandleFunc("/api/writers", s.handleWriters)
 	mux.HandleFunc("/api/report", s.handleReport)
@@ -446,6 +522,7 @@ func (s *Server) Run() error {
 	}
 
 	bgLoops := []func(){s.scanLoop, s.pruneLoop, s.diskIOLoop, s.systemLoop, s.writersLoop}
+	bgLoops = s.addContainerTrafficLoop(bgLoops)
 	// 在同一把锁下原子检查 s.closed、注册 httpSrv 并完成 bgWG.Add，杜绝与早期 SIGTERM 的 WaitGroup 并发 panic 竞态
 	s.srvMu.Lock()
 	if s.closed {
@@ -540,6 +617,7 @@ func (s *Server) scanOnce() {
 	s.mu.Lock()
 	s.lastAt = now
 	if err != nil {
+		s.last = nil
 		s.lastErr = err.Error()
 		log.Printf("扫描 eMMC 设备失败：%v", err)
 	} else {
@@ -586,10 +664,12 @@ func applyRolesToDisks(disks []health.DiskSMART, roles map[string]sysDiskRole) {
 }
 
 type healthResponse struct {
-	GeneratedAt time.Time     `json:"generated_at"`
-	Devices     []emmc.Device `json:"devices"`
-	Error       string        `json:"error,omitempty"`
-	Overall     string        `json:"overall"` // 全机汇总等级：ok/warn/crit/unknown
+	GeneratedAt     time.Time     `json:"generated_at"`
+	Devices         []emmc.Device `json:"devices"`
+	Error           string        `json:"error,omitempty"`
+	Overall         string        `json:"overall"` // 全机汇总等级：ok/warn/crit/unknown
+	Demo            bool          `json:"demo"`
+	ArchiveIsolated bool          `json:"archive_isolated,omitempty"`
 }
 
 func (s *Server) showLifespanEstimate() bool {
@@ -685,7 +765,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 
 	viewDevices := sanitizeDevicesForLifespan(devices, s.showLifespanEstimate())
-	resp := healthResponse{GeneratedAt: at, Devices: viewDevices, Error: errMsg, Overall: overallLevel(viewDevices)}
+	resp := healthResponse{GeneratedAt: at, Devices: viewDevices, Error: errMsg, Overall: overallLevel(viewDevices),
+		Demo: s.cfg.Demo, ArchiveIsolated: s.archiveIsolated}
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -1109,8 +1190,26 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 		s.sysMu.RUnlock()
 	}
 	info.Disks = sanitizeDisksForLifespan(info.Disks, showEst)
+	s.attachLivePhysicalDiskIO(info.Disks)
 	info.Series = series
 	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) attachLivePhysicalDiskIO(disks []health.DiskSMART) {
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	now := time.Now()
+	for i := range disks {
+		disk := &disks[i]
+		point, available := latestDiskIOPoint(s.ioSeries[filepath.Base(disk.Device)], now)
+		if !available {
+			point = ioPoint{}
+		}
+		disk.IORateAvailable = available
+		disk.ReadBytesPerSec = math.Round(point.ReadBps*10) / 10
+		disk.WriteBytesPerSec = math.Round(point.Bps*10) / 10
+		disk.IOPS = math.Round((point.ReadIops+point.Iops)*10) / 10
+	}
 }
 
 func (s *Server) systemLoop() {
@@ -1129,6 +1228,7 @@ func (s *Server) systemLoop() {
 		case <-s.stopCh:
 			return
 		case now := <-t.C:
+			s.flushHostHistory(now, false)
 			s.sysMu.RLock()
 			withSMART := s.lastSMARTAt.IsZero() || time.Since(s.lastSMARTAt) >= smartGap
 			s.sysMu.RUnlock()
@@ -1154,6 +1254,13 @@ func (s *Server) probeOptions() health.ProbeOptions {
 		TempWarnHDD:       st.TempWarnHDD,
 		TempWarnNVMe:      st.TempWarnNVMe,
 	}
+}
+
+func observedMetric(value float64, available bool) *float64 {
+	if !available {
+		return nil
+	}
+	return &value
 }
 
 func (s *Server) sampleSystem(withSMART bool) bool {
@@ -1199,7 +1306,7 @@ func (s *Server) sampleSystemWithOpts(withSMART bool, forceRerun bool) bool {
 			return false
 		}
 		opts := s.probeOptions()
-		info := s.sysSampler.SampleWithContext(parentCtx, s.cfg.SysRoot, s.cfg.ProcRoot, withSMART, opts)
+		info := s.sysSampler.SampleWithTelemetry(parentCtx, s.cfg.SysRoot, s.cfg.ProcRoot, withSMART, opts, s.recordHostTelemetry)
 		if parentCtx.Err() != nil {
 			return false
 		}
@@ -1233,6 +1340,23 @@ func (s *Server) sampleSystemWithOpts(withSMART bool, forceRerun bool) bool {
 					PowerCycleCount:       d.PowerCycleCount,
 					LoadCycleCount:        d.LoadCycleCount,
 					HasAttrData:           d.HasSMARTAttrs,
+				}
+				readings := d.Readings()
+				snap.ObservedCounters = store.SmartCountersObserved
+				for _, counter := range []struct {
+					value *int64
+					flag  store.SmartCounters
+				}{
+					{readings.ReallocatedSectorCt, store.SmartReallocated},
+					{readings.PendingSectorCt, store.SmartPending},
+					{readings.UncorrectableSectorCt, store.SmartUncorrectable},
+					{readings.UDMACRCErrorCt, store.SmartCRC},
+					{readings.StartStopCount, store.SmartStartStop},
+					{readings.LoadCycleCount, store.SmartLoadCycle},
+				} {
+					if counter.value != nil {
+						snap.ObservedCounters |= counter.flag
+					}
 				}
 				if withSMART {
 					_ = s.smartDaily.Record(snap)
@@ -1289,14 +1413,14 @@ func (s *Server) sampleSystemWithOpts(withSMART bool, forceRerun bool) bool {
 		}
 		pt := health.SystemPoint{
 			Time:          info.GeneratedAt,
-			CPUPercent:    info.CPU.UsagePercent,
-			UserPercent:   info.CPU.UserPercent,
-			SystemPercent: info.CPU.SystemPercent,
-			IOWaitPercent: info.CPU.IOWaitPercent,
-			MemPercent:    info.Memory.UsagePercent,
-			RxBps:         info.Network.RxBytesPerSec,
-			TxBps:         info.Network.TxBytesPerSec,
-			Load1:         info.CPU.Load1,
+			CPUPercent:    observedMetric(info.CPU.UsagePercent, info.CPU.Available),
+			UserPercent:   observedMetric(info.CPU.UserPercent, info.CPU.Available),
+			SystemPercent: observedMetric(info.CPU.SystemPercent, info.CPU.Available),
+			IOWaitPercent: observedMetric(info.CPU.IOWaitPercent, info.CPU.Available),
+			MemPercent:    observedMetric(info.Memory.UsagePercent, info.Memory.Available),
+			RxBps:         observedMetric(info.Network.RxBytesPerSec, info.Network.Available),
+			TxBps:         observedMetric(info.Network.TxBytesPerSec, info.Network.Available),
+			Load1:         observedMetric(info.CPU.Load1, info.CPU.LoadAvailable),
 		}
 		const maxSysSeries = 120
 		if len(s.sysSeries) < maxSysSeries {
@@ -1339,11 +1463,15 @@ func (s *Server) sampleSystemWithOpts(withSMART bool, forceRerun bool) bool {
 func (s *Server) sampleWritersAndRecord(inspectFiles bool) iotop.Snapshot {
 	s.writersSampleMu.Lock()
 	defer s.writersSampleMu.Unlock()
+	if s.settings != nil && !s.settings.Get().EnableProcessIO {
+		return iotop.Snapshot{GeneratedAt: time.Now(), Writers: []iotop.WriterProc{}}
+	}
 	// 防止并发/错相调用在 <1s 内二次遍历 /proc/<pid>/io 导致 dt<=0.1s 速率归零闪烁
 	if prev := s.iotopSampler.Last(); !prev.GeneratedAt.IsZero() && time.Since(prev.GeneratedAt) < time.Second && (prev.HasInspectedFiles || !inspectFiles) {
 		return prev
 	}
 	snap, deltas := s.iotopSampler.SampleWithDeltas(s.cfg.ProcRoot, inspectFiles)
+	s.recordWriterWindow(snap, deltas)
 	if s.writersDaily != nil && len(deltas) > 0 {
 		storeDeltas := make([]store.WriterDelta, 0, len(deltas))
 		for _, d := range deltas {
@@ -1356,6 +1484,8 @@ func (s *Server) sampleWritersAndRecord(inspectFiles bool) iotop.Snapshot {
 				Command:         d.Command,
 				ActiveFiles:     d.ActiveFiles,
 				HasFileEvidence: d.HasFileEvidence,
+				DateTarget:      d.DateScopeHint,
+				DateUnknown:     d.DateScopeUnknown,
 				DeltaBytes:      d.DeltaBytes,
 				BootTotal:       d.BootTotal,
 			})
@@ -1386,7 +1516,7 @@ func (s *Server) writersLoop() {
 				st = s.settings.Get()
 			}
 			if !st.EnableProcessIO {
-				s.iotopSampler.Reset()
+				s.resetWriterSampler()
 				continue
 			}
 			// 无人查看页面超 30 秒时自动降频为每 60 秒低耗采样（且跳过 /proc/<pid>/fd 扫描），
@@ -1412,14 +1542,37 @@ func (s *Server) writersLoop() {
 }
 
 func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
-	s.markWebActivity()
-	s.lastWritersHit.Store(time.Now().Unix())
-	period := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("period")))
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
+	period := strings.ToLower(strings.TrimSpace(query.Get("period")))
+	if queryErr != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "写入排行查询参数格式无效"})
+		return
+	}
+	if query.Has("date") && period != "date" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "日期参数需要 period=date"})
+		return
+	}
 	switch period {
+	case "today", "24h", "7d", "30d":
+		if len(query["period"]) != 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "写入时段查询参数格式无效"})
+			return
+		}
+		s.handleWritersWindow(w, period, time.Now())
+		return
+	case "date":
+		if len(query["period"]) != 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "日期查询参数格式无效"})
+			return
+		}
+		s.handleWritersDate(w, query["date"])
+		return
 	case "day", "month", "total":
 	default:
 		period = "live"
 	}
+	s.markWebActivity()
+	s.lastWritersHit.Store(time.Now().Unix())
 
 	if s.settings != nil && !s.settings.Get().EnableProcessIO {
 		writeJSON(w, http.StatusOK, iotop.Snapshot{
@@ -1434,6 +1587,10 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 	var liveSnap iotop.Snapshot
 	if s.cfg.Demo {
 		liveSnap = iotop.DemoSnapshot()
+		for i := range liveSnap.Writers {
+			liveSnap.Writers[i].ScopeHint = store.WriterScopesFromHint(liveSnap.Writers[i].Target, false).Hint()
+			liveSnap.Writers[i].ObservedFiles = liveSnap.Writers[i].ActiveFiles
+		}
 	} else {
 		liveSnap = s.iotopSampler.Last()
 		if liveSnap.GeneratedAt.IsZero() || !liveSnap.HasInspectedFiles || time.Since(liveSnap.GeneratedAt) > 10*time.Second {
@@ -1560,6 +1717,61 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func (s *Server) handleWritersDate(w http.ResponseWriter, dates []string) {
+	now := time.Now()
+	if len(dates) != 1 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请提供一个 YYYY-MM-DD 格式的日期"})
+		return
+	}
+	date := dates[0]
+	parsed, err := time.Parse(time.DateOnly, date)
+	if err != nil || parsed.Year() < 1 || parsed.Format(time.DateOnly) != date {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "日期必须是有效的 YYYY-MM-DD"})
+		return
+	}
+	if date > now.Local().Format(time.DateOnly) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "日期不能晚于今天"})
+		return
+	}
+
+	resp := iotop.Snapshot{
+		GeneratedAt: now,
+		Period:      "date",
+		PeriodLabel: "写入排行（" + date + "）",
+		Demo:        s.cfg.Demo,
+		Writers:     []iotop.WriterProc{},
+	}
+	if s.writersDaily != nil {
+		for _, e := range s.writersDaily.TopDate(date, 64) {
+			resp.Writers = append(resp.Writers, iotop.WriterProc{
+				Name:             e.Name,
+				Command:          e.Command,
+				Container:        e.Container,
+				Category:         e.Category,
+				Target:           e.Target,
+				ScopeHint:        store.WriterScopesFromHint(e.Target, e.ScopeUnknown).Hint(),
+				ScopeUnknown:     e.ScopeUnknown,
+				PeriodWriteBytes: e.PeriodBytes,
+				ActiveFiles:      e.ActiveFiles,
+			})
+		}
+	}
+
+	trackingDisabled := s.settings != nil && !s.settings.Get().EnableProcessIO
+	if len(resp.Writers) > 0 {
+		resp.Available = true
+		resp.TrackedDays = 1
+		resp.Note = "仅展示部分进程。日期归档沿用可读进程计数的写入量，扣除已取消写入后按采样结束日入账。盘组为当日保存的线索。"
+	} else {
+		resp.Available = s.writersDaily != nil && !trackingDisabled
+		resp.Note = "该日期暂无已记录的进程写入来源。"
+	}
+	if trackingDisabled {
+		resp.Note = "当前进程写入追踪已关闭。" + resp.Note
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	s.markWebActivity()
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -1636,6 +1848,7 @@ type runtimeStats struct {
 	NumGoroutine     int               `json:"num_goroutine"`
 	UptimeSeconds    int64             `json:"uptime_seconds"`
 	DataDirBytes     int64             `json:"data_dir_bytes"`
+	DataSizePartial  bool              `json:"data_size_partial,omitempty"`
 	DataFiles        []runtimeFileStat `json:"data_files"`
 	SamplingMode     string            `json:"sampling_mode"` // "active" | "idle_powersave"
 	RetentionDays    int               `json:"retention_days"`
@@ -1648,17 +1861,29 @@ func (s *Server) collectRuntimeStats() runtimeStats {
 
 	var totalBytes int64
 	var files []runtimeFileStat
-	if entries, err := os.ReadDir(s.cfg.DataDir); err == nil {
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			if fi, err := e.Info(); err == nil {
-				totalBytes += fi.Size()
-				files = append(files, runtimeFileStat{Name: e.Name(), Bytes: fi.Size()})
-			}
+	var partial bool
+	_ = filepath.WalkDir(s.cfg.DataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			partial = true
+			return nil
 		}
-	}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			partial = true
+			return nil
+		}
+		name, err := filepath.Rel(s.cfg.DataDir, path)
+		if err != nil {
+			partial = true
+			return nil
+		}
+		totalBytes += info.Size()
+		files = append(files, runtimeFileStat{Name: name, Bytes: info.Size()})
+		return nil
+	})
 	sort.Slice(files, func(i, j int) bool { return files[i].Bytes > files[j].Bytes })
 
 	st := store.DefaultSettings()
@@ -1675,6 +1900,7 @@ func (s *Server) collectRuntimeStats() runtimeStats {
 		NumGoroutine:     runtime.NumGoroutine(),
 		UptimeSeconds:    int64(time.Since(s.startedAt).Seconds()),
 		DataDirBytes:     totalBytes,
+		DataSizePartial:  partial,
 		DataFiles:        files,
 		SamplingMode:     mode,
 		RetentionDays:    st.RetentionDays,
@@ -1733,7 +1959,34 @@ func (s *Server) handleDailyIO(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.RUnlock()
 	sum := s.dailyIO.Summary(device, days, s.hist, devSize)
+	if s.cfg.Demo {
+		sum.Demo = true
+		sum.Rolling24hWrittenBytes, sum.Rolling24hTrackedSeconds = demoRollingDiskIO(device)
+	}
 	writeJSON(w, http.StatusOK, sum)
+}
+
+// These fixtures simulate a separate 24-hour window for the demo devices.
+func demoRollingDiskIO(device string) (uint64, int64) {
+	const fullDay = 24 * 60 * 60
+	switch device {
+	case "mmcblk0（演示数据）":
+		return 2_100_000_000, fullDay
+	case "mmcblk1（演示·超标称）":
+		return 6_800_000_000, fullDay
+	case "sda（演示·Z425桥接）":
+		return 32_100_000_000, fullDay
+	case "nvme0n1":
+		return 39_000_000_000, fullDay
+	case "sda":
+		return 46_200_000_000, fullDay
+	case "sdb":
+		return 19_400_000_000, fullDay
+	case "sdc":
+		return 5_000_000_000, fullDay
+	default:
+		return 0, 0
+	}
 }
 
 func (s *Server) seedDemoDailyIO() {
@@ -1753,10 +2006,7 @@ func (s *Server) seedDemoDailyIO() {
 			}
 			secs := int64(86400)
 			if i == 0 {
-				secs = int64(now.Hour()*3600 + now.Minute()*60 + now.Second())
-				if secs < 3600 {
-					secs = 3600
-				}
+				secs = int64(now.Sub(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())).Seconds())
 				gb = gb * (float64(secs) / 86400.0)
 			}
 			s.dailyIO.SeedDay(dev, d, uint64(gb*1e9), secs)
@@ -1805,14 +2055,14 @@ func demoSystemSnapshot() health.SystemInfo {
 
 		series = append(series, health.SystemPoint{
 			Time:          t,
-			CPUPercent:    math.Round(totalCPU*10) / 10,
-			UserPercent:   math.Round(user*10) / 10,
-			SystemPercent: math.Round(sys*10) / 10,
-			IOWaitPercent: math.Round(ioW*10) / 10,
-			MemPercent:    math.Round(mem*10) / 10,
-			RxBps:         math.Round(rx),
-			TxBps:         math.Round(tx),
-			Load1:         math.Round(load1*100) / 100,
+			CPUPercent:    observedMetric(math.Round(totalCPU*10)/10, true),
+			UserPercent:   observedMetric(math.Round(user*10)/10, true),
+			SystemPercent: observedMetric(math.Round(sys*10)/10, true),
+			IOWaitPercent: observedMetric(math.Round(ioW*10)/10, true),
+			MemPercent:    observedMetric(math.Round(mem*10)/10, true),
+			RxBps:         observedMetric(math.Round(rx), true),
+			TxBps:         observedMetric(math.Round(tx), true),
+			Load1:         observedMetric(math.Round(load1*100)/100, true),
 		})
 	}
 
@@ -1820,29 +2070,30 @@ func demoSystemSnapshot() health.SystemInfo {
 		last := series[len(series)-1]
 		base.GeneratedAt = now
 		base.UptimeSeconds = 18*86400 + 6*3600 + now.Unix()%3600
-		base.CPU.UsagePercent = last.CPUPercent
-		base.CPU.UserPercent = last.UserPercent
-		base.CPU.SystemPercent = last.SystemPercent
-		base.CPU.IOWaitPercent = last.IOWaitPercent
-		base.CPU.Load1 = last.Load1
-		base.CPU.Load5 = math.Round((last.Load1*0.86)*100) / 100
-		base.CPU.Load15 = math.Round((last.Load1*0.78)*100) / 100
+		base.CPU.UsagePercent = *last.CPUPercent
+		base.CPU.UserPercent = *last.UserPercent
+		base.CPU.SystemPercent = *last.SystemPercent
+		base.CPU.IOWaitPercent = *last.IOWaitPercent
+		base.CPU.Load1 = *last.Load1
+		base.CPU.Load5 = math.Round((*last.Load1*0.86)*100) / 100
+		base.CPU.Load15 = math.Round((*last.Load1*0.78)*100) / 100
 
-		base.Memory.UsagePercent = last.MemPercent
-		base.Memory.UsedMB = int64(float64(base.Memory.TotalMB) * last.MemPercent / 100.0)
+		base.Memory.UsagePercent = *last.MemPercent
+		base.Memory.UsedMB = int64(float64(base.Memory.TotalMB) * *last.MemPercent / 100.0)
 		base.Memory.AvailableMB = base.Memory.TotalMB - base.Memory.UsedMB
 
-		base.Network.RxBytesPerSec = last.RxBps
-		base.Network.TxBytesPerSec = last.TxBps
+		base.Network.RxBytesPerSec = *last.RxBps
+		base.Network.TxBytesPerSec = *last.TxBps
 		if len(base.Network.Interfaces) > 0 {
-			base.Network.Interfaces[0].RxBps = last.RxBps
-			base.Network.Interfaces[0].TxBps = last.TxBps
+			base.Network.Interfaces[0].RxBps = *last.RxBps
+			base.Network.Interfaces[0].TxBps = *last.TxBps
 		}
 
 		// 让物理硬盘实时读写、温区与风扇转速也在演示中轻微波动
 		phaseNow := float64(now.Unix()) / 9.0
 		for i := range base.Disks {
 			mult := 0.82 + 0.28*math.Sin(phaseNow+float64(i)*1.3)
+			base.Disks[i].IORateAvailable = true
 			base.Disks[i].ReadBytesPerSec = math.Round(base.Disks[i].ReadBytesPerSec * mult)
 			base.Disks[i].WriteBytesPerSec = math.Round(base.Disks[i].WriteBytesPerSec * (0.85 + 0.25*math.Cos(phaseNow+float64(i))))
 			base.Disks[i].IOPS = math.Round(base.Disks[i].IOPS*mult*10) / 10
@@ -1935,6 +2186,7 @@ func (s *Server) diskIOLoop() {
 			}
 			lastTick = now
 			s.sampleDiskIO()
+			s.flushBlockWrites(now, false)
 		}
 	}
 }
@@ -1946,15 +2198,9 @@ func diffUint64(cur, prev uint64) uint64 {
 	return cur - prev
 }
 
-var nvmeWholeDiskRe = regexp.MustCompile(`^nvme\d+n\d+$`)
+var dailyIOWholeDiskRe = regexp.MustCompile(`^(sd[a-z]+|nvme\d+n\d+)$`)
 
 func (s *Server) sampleDiskIO() {
-	raw, err := diskstats.ReadRaw(s.cfg.ProcRoot)
-	if err != nil {
-		log.Printf("读取 /proc/diskstats 失败：%v", err)
-		return
-	}
-
 	s.mu.RLock()
 	mainDevices := make([]string, 0, len(s.last))
 	for _, d := range s.last {
@@ -1962,70 +2208,121 @@ func (s *Server) sampleDiskIO() {
 	}
 	s.mu.RUnlock()
 
-	now := time.Now()
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
 
+	raw, err := diskstats.ReadRaw(s.cfg.ProcRoot)
+	if err != nil {
+		s.blockWritesAt = time.Time{}
+		s.ioLastAt = time.Time{}
+		clear(s.ioLastRaw)
+		clear(s.ioSeries)
+		log.Printf("读取 /proc/diskstats 失败：%v", err)
+		return
+	}
+
+	// Daily histories include physical disks as well as the system disk.
+	boot := diskstats.ReadBootID(s.cfg.ProcRoot)
+	disks := make(map[string]diskstats.DiskMetadata)
+	identities := make(map[string]int)
+	for name, cur := range raw {
+		if !dailyIOWholeDiskRe.MatchString(name) && !containsStr(mainDevices, name) && (s.blockWrites == nil || !writeWindowDiskName.MatchString(name)) {
+			continue
+		}
+		current, metadata, ok := diskstats.ReadDiskSample(s.cfg.SysRoot, boot, cur, s.ioLastDisk[name])
+		if !ok {
+			// A device changed between procfs and sysfs reads; retry next sample.
+			delete(raw, name)
+			continue
+		}
+		raw[name] = current
+		disks[name] = metadata
+		identities[metadata.Identity]++
+	}
+
+	now := time.Now()
+	s.sampleBlockWrites(now, raw, disks, identities)
+	validInterval := validDiskSampleInterval(s.ioLastAt, now)
+	if !validInterval {
+		clear(s.ioSeries)
+	}
 	dtSec := 0.0
 	if !s.ioLastAt.IsZero() {
 		dtSec = now.Sub(s.ioLastAt).Seconds()
 	}
 
-	// 同时把物理整盘（nvme*n* / sd*）也写入 dailyIO 持久化统计，用于硬盘日均写入与 SSD 寿命校准
+	for name, metadata := range disks {
+		if s.dailyIO != nil && (dailyIOWholeDiskRe.MatchString(name) || containsStr(mainDevices, name)) {
+			_, present := s.ioLastDisk[name]
+			metadata.Reappeared = s.ioLastDisk != nil && !present
+			metadata.AmbiguousIdentity = identities[metadata.Identity] > 1
+			s.dailyIO.RecordDisk(name, metadata, raw[name].SectorsWritten*512, dtSec, now)
+		}
+	}
+
+	for name := range s.ioLastRaw {
+		if _, ok := raw[name]; !ok {
+			delete(s.ioLastRaw, name)
+			delete(s.ioSeries, name)
+			delete(s.ioCum, name)
+		}
+	}
 	for name, cur := range raw {
-		isWholePhys := nvmeWholeDiskRe.MatchString(name)
-		if !isWholePhys && strings.HasPrefix(name, "sd") && len(name) >= 3 && len(name) <= 4 {
-			allLower := true
-			for _, r := range name[2:] {
-				if r < 'a' || r > 'z' {
-					allLower = false
-					break
-				}
-			}
-			isWholePhys = allLower
-		}
-
-		interested := false
-		isMainEMMC := false
+		main := ""
 		for _, md := range mainDevices {
-			if name == md {
-				interested = true
-				isMainEMMC = true
-				break
-			}
-			if isPartitionOf(name, md) {
-				interested = true
+			if name == md || isPartitionOf(name, md) {
+				main = md
 				break
 			}
 		}
-
-		if (isMainEMMC || isWholePhys) && s.dailyIO != nil {
-			s.dailyIO.Record(name, cur.SectorsWritten*512, dtSec, now)
+		if main == "" {
+			if _, physical := disks[name]; !physical {
+				continue
+			}
+			main = name
 		}
-
-		if !interested {
+		previous, hadPrevious := s.ioLastDisk[main]
+		current, hasCurrent := disks[main]
+		prev, hadCounter := s.ioLastRaw[name]
+		diskChanged := hadPrevious && (!hasCurrent || previous.Epoch != current.Epoch ||
+			(previous.Identity != "" && current.Identity != "" && previous.Identity != current.Identity))
+		counterChanged := hadCounter && (prev.DeviceNumber != cur.DeviceNumber || cur.SectorsWritten < prev.SectorsWritten ||
+			cur.SectorsRead < prev.SectorsRead || cur.ReadsCompleted < prev.ReadsCompleted || cur.WritesCompleted < prev.WritesCompleted)
+		if diskChanged || counterChanged {
+			delete(s.ioLastRaw, name)
+			delete(s.ioSeries, name)
+			delete(s.ioCum, name)
+		}
+		if !hasCurrent {
 			continue
 		}
 
-		if prev, ok := s.ioLastRaw[name]; ok && dtSec > 0 {
-			dw := diffUint64(cur.WritesCompleted, prev.WritesCompleted)
-			ds := diffUint64(cur.SectorsWritten, prev.SectorsWritten)
-			bps := float64(ds*512) / dtSec
-			iops := float64(dw) / dtSec
+		if prev, ok := s.ioLastRaw[name]; ok && validInterval {
+			point := ioPoint{
+				Time:     now,
+				Bps:      float64(cur.SectorsWritten-prev.SectorsWritten) * 512 / dtSec,
+				Iops:     float64(cur.WritesCompleted-prev.WritesCompleted) / dtSec,
+				ReadBps:  float64(cur.SectorsRead-prev.SectorsRead) * 512 / dtSec,
+				ReadIops: float64(cur.ReadsCompleted-prev.ReadsCompleted) / dtSec,
+			}
 			const maxIOSeries = 360
 			pts := s.ioSeries[name]
 			if len(pts) < maxIOSeries {
-				s.ioSeries[name] = append(pts, ioPoint{Time: now, Bps: bps, Iops: iops})
+				s.ioSeries[name] = append(pts, point)
 			} else {
 				// 原地前移，固定内存不泄漏旧底层数组
 				copy(pts, pts[1:])
-				pts[maxIOSeries-1] = ioPoint{Time: now, Bps: bps, Iops: iops}
+				pts[maxIOSeries-1] = point
 				s.ioSeries[name] = pts
 			}
 		}
 
-		// 24 小时累计窗口：固定锚点 cum[0] 不被覆盖，第 2 次采样即产出实时增量；
-		// 之后按 1 分钟粒度封存历史桶（最多 ~1,442 点，省 30 倍内存）并原地前移裁剪。
+		s.ioLastRaw[name] = cur
+		if name == main {
+			continue
+		}
+
+		// 分区的旧版 24 小时累计窗口按分钟保留计数快照。
 		curBytes := cur.SectorsWritten * 512
 		cum := s.ioCum[name]
 		if len(cum) > 0 && curBytes < cum[len(cum)-1].Bytes {
@@ -2052,9 +2349,8 @@ func (s *Server) sampleDiskIO() {
 			cum = cum[:kept]
 		}
 		s.ioCum[name] = cum
-
-		s.ioLastRaw[name] = cur
 	}
+	s.ioLastDisk = disks
 	s.ioLastAt = now
 }
 
@@ -2124,7 +2420,7 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.RUnlock()
 
-	// 仅在拷贝内存序列与累计窗口期间短暂持锁，随即释放 s.ioMu，避免慢客户端或 dailyIO 汇总阻塞 2s diskIOLoop
+	// Capture measurements with the sampled disk binding, then release ioMu before computing wear estimates.
 	type rawSnapshot struct {
 		name       string
 		main       string
@@ -2138,6 +2434,7 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 	var snaps []rawSnapshot
 
 	s.ioMu.Lock()
+	now := time.Now()
 	for _, main := range mainDevices {
 		parts := make([]string, 0)
 		for name := range s.ioSeries {
@@ -2160,8 +2457,8 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 			}
 			var lastBps, lastIops float64
 			series := make([]diskIOPoint, 0)
-			if pts := s.ioSeries[name]; len(pts) > 0 {
-				last := pts[len(pts)-1]
+			pts := s.ioSeries[name]
+			if last, fresh := latestDiskIOPoint(pts, now); fresh {
 				lastBps, lastIops = last.Bps, last.Iops
 				start := 0
 				if len(pts) > 120 {
@@ -2173,7 +2470,10 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 			}
 			var deltaBytes uint64
 			var winSec float64
-			if cum := s.ioCum[name]; len(cum) >= 2 {
+			if kind == "disk" {
+				metrics := s.blockWrites.Rolling24h(s.blockWriteDisks[name].key, now)
+				deltaBytes, winSec = metrics.WrittenBytes, metrics.TrackedSeconds
+			} else if cum := s.ioCum[name]; len(cum) >= 2 {
 				deltaBytes = diffUint64(cum[len(cum)-1].Bytes, cum[0].Bytes)
 				winSec = cum[len(cum)-1].Time.Sub(cum[0].Time).Seconds()
 			}
@@ -2211,13 +2511,6 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 				dev.SpikeFilteredDays = sum.SpikeFilteredDays
 				dev.CalibratedTierBytes = sum.CalibratedTierBytes
 				dev.CalibratedNote = sum.CalibratedNote
-				// 容器刚升级重启时，若持久化当日累计覆盖时长大于内存窗口且累计字节不小于内存增量，成对切换以防字节与时长错配
-				if sum.TodayWrittenBytes >= deltaBytes && float64(sum.TodayTrackedSeconds) > winSec {
-					deltaBytes = sum.TodayWrittenBytes
-					winSec = float64(sum.TodayTrackedSeconds)
-					dev.Write24hMiB = float64(deltaBytes) / (1024 * 1024)
-					dev.SampleWindowSeconds = winSec
-				}
 			}
 			if capVal := capacity[sn.main]; capVal > 0 {
 				var dailyForDWPD float64
@@ -2227,6 +2520,7 @@ func (s *Server) handleDiskIO(w http.ResponseWriter, r *http.Request) {
 					if winSec < 86400 {
 						// 20h~24h 平滑归一化到 24h，消除跨过 20h 瞬间的阶跃跌落
 						dailyForDWPD = dailyForDWPD * (86400.0 / winSec)
+						dev.DWPDExtrapolated = true
 					}
 					hasDWPD = true
 				} else if sum.StableDailyBytes > 0 || sum.Confidence == "high" || sum.Confidence == "medium" {

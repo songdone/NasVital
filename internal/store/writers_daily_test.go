@@ -159,3 +159,17 @@ func TestWritersDailyTargetUpgradeOnZeroDeltaAndDeterministicTieBreak(t *testing
 		t.Fatalf("dockerd missing after Reconcile")
 	}
 }
+
+func TestWritersDateDoesNotUseZeroDeltaMetadata(t *testing.T) {
+	s, err := OpenWritersDaily(t.TempDir(), 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.RecordDeltas(now, []WriterDelta{{Key: "syncd|", Name: "syncd", DeltaBytes: 500, DateTarget: "unknown", Target: "sysdisk", ActiveFiles: []string{"/cached/path"}}})
+	s.RecordDeltas(now, []WriterDelta{{Key: "syncd|", Name: "syncd", DeltaBytes: 0, BootTotal: 3000, Target: "datadisk", ActiveFiles: []string{"/another/path"}, HasFileEvidence: true}})
+	dated := s.TopDate(now.Local().Format(time.DateOnly), 10)
+	if len(dated) != 1 || dated[0].PeriodBytes != 500 || dated[0].Target != "other" || !dated[0].ScopeUnknown || len(dated[0].ActiveFiles) != 0 {
+		t.Fatalf("date picked up unrelated metadata: %+v", dated)
+	}
+}

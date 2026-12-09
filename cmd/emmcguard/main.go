@@ -17,12 +17,12 @@ import (
 	webui "emmcguard/web"
 )
 
-var version = "0.4.3"
+var version = "0.4.4"
 
 func main() {
 	listen := flag.String("listen", envOr("EMMCGUARD_LISTEN", ":5000"), "监听地址")
-	sysRoot := flag.String("sysroot", envOr("EMMCGUARD_SYSROOT", "/host/sys"), "主机 /sys 的挂载路径")
-	procRoot := flag.String("procroot", envOr("EMMCGUARD_PROCROOT", "/host/proc"), "主机 /proc 的挂载路径（用于实时写入速率/IOPS 统计）")
+	sysRoot := flag.String("sysroot", envOr("EMMCGUARD_SYSROOT", "/sys"), "Linux /sys 路径（可指定宿主机挂载路径）")
+	procRoot := flag.String("procroot", envOr("EMMCGUARD_PROCROOT", "/proc"), "Linux /proc 路径（可指定宿主机挂载路径）")
 	dataDir := flag.String("data", envOr("EMMCGUARD_DATA", "/data"), "历史数据存放目录")
 	interval := flag.Duration("interval", envDurationOr("EMMCGUARD_INTERVAL", 5*time.Minute), "后台扫描间隔")
 	retain := flag.Duration("retain", envDurationOr("EMMCGUARD_RETAIN", 180*24*time.Hour), "历史数据保留时长")

@@ -46,7 +46,7 @@ services:
 
 > - **无需手动挂载 `/sys` 或 `/proc`**：Linux 容器默认自带只读内核视图，程序会自动读取；避免部分 NAS（如极空间）Compose 表单拦截 `/sys` 挂载路径。
 > - **`pid: host`**：用于在 `bridge` 网络模式下读取宿主机物理网卡实时上下行吞吐、真实挂载信息与活跃写入进程。
-> - **`privileged: true`（可选）**：用于允许容器内只读采集 1）NVMe / SATA / 桥接 eMMC 硬盘 SMART 详情；2）宿主机进程写入排行与活跃文件路径（`/proc/<pid>/io`）；3）ext4 超级块建盘时间。若不希望开启特权模式，删掉此行即可优雅降级，原生 eMMC、CPU/内存/网络/温度与盘级实时读写不受影响。
+> - **`privileged: true`（可选）**：用于允许容器内只读采集 1）NVMe / SATA / 桥接 eMMC 硬盘 SMART 详情；2）宿主机进程写入排行与活跃文件路径（`/proc/<pid>/io`）；3）ext4 超级块建盘时间。若不希望开启特权模式，可移除此行。应用按实际暴露的内核和硬件读数采集，权限不足或无法核对的指标显示缺测。
 > - **登录安全与远程反代建议**：全新部署首次打开须创建管理员账号密码（8 位以上含字母与数字，本地 PBKDF2 哈希存储于 `/data/auth.json`，如仅局域网自用可在登录后前往「设置 → 访问安全」关闭）；老版本保留 `/data` 升级默认不打断既有免密局域网访问，可在设置页按需开启。如需反代公网访问，请保持密码防护开启并配置 HTTPS，亦可在首次部署时通过 `EMMCGUARD_AUTH_USER` / `EMMCGUARD_AUTH_PASS` 预置初始账号消除初始化空窗（生效后请移除明文变量）。忘记密码可在映射的 `/data` 目录免重启新建空文件或空文件夹 `RESET_PASSWORD`（或直接删 `auth.json`），或临时加 `EMMCGUARD_RESET_AUTH=true` 启动一次，历史监测数据不受影响。
 > - 极空间图形化图文步骤详见 [极空间 Docker Compose 部署说明](docs/DEPLOY-ZSPACE.md)。
 
@@ -58,13 +58,24 @@ services:
 | `EMMCGUARD_INTERVAL` | `-interval` | `5m` | eMMC 寄存器与物理盘 SMART 巡检周期（支持 `10s`~`24h`） |
 | `EMMCGUARD_RETAIN` | `-retain` | `4320h` | 历史数据默认保留时长（180 天；首次在页面「设置」保存后会由 `settings.json` 接管） |
 | `EMMCGUARD_MINGAP` | `-mingap` | `1h` | 同设备两次历史样本落盘最小间隔（可在「设置」中调整） |
-| `EMMCGUARD_SYSROOT` | `-sysroot` | `/host/sys` | 宿主机 sysfs 根目录（不存在时自动回退 `/sys`） |
-| `EMMCGUARD_PROCROOT` | `-procroot` | `/host/proc` | 宿主机 procfs 根目录（不存在时自动回退 `/proc`） |
+| `EMMCGUARD_SYSROOT` | `-sysroot` | `/sys` | Linux sysfs 根目录，可指定宿主机挂载路径 |
+| `EMMCGUARD_PROCROOT` | `-procroot` | `/proc` | Linux procfs 根目录，可指定宿主机挂载路径 |
 | `EMMCGUARD_DATA` | `-data` | `/data` | 历史数据与配置文件持久化目录 |
 | `EMMCGUARD_AUTH_USER` | *(无 CLI)* | *(空)* | 可选：全新部署首次启动预置管理员用户名（需与 `EMMCGUARD_AUTH_PASS` 同配，防公网初始化空窗；已设密码时不覆盖，生效后建议移除） |
 | `EMMCGUARD_AUTH_PASS` | *(无 CLI)* | *(空)* | 可选：全新部署首次启动预置管理员密码（8~128 位含字母与数字且禁弱口令；生效后建议移除明文变量） |
 | `EMMCGUARD_RESET_AUTH` | `-reset-auth` | `false` | 启动时强制清空密码并回到首次建号页（不影响历史数据，用完请关闭；免重启可在 `/data` 新建空文件/空文件夹 `RESET_PASSWORD` 或删 `auth.json`） |
+| `EMMCGUARD_DOCKER_STATS_SOCKET` | *(无 CLI)* | *(空)* | 可选：Docker 统计 API 的 Unix 套接字绝对路径（默认关闭，要求 API 1.41 或更新版本） |
 | `EMMCGUARD_DEMO` | `-demo` | `false` | 启动本地演示模式（不读取真实硬件，仅用于 UI 预览与开发测试） |
+
+演示归档独立保存在 `demo-history/`。如果检测到旧版演示记录曾写入真实数据目录，原始归档文件保留，新的真实归档从 `collected-history/` 开始。旧版主机历史缺少采集来源标识，新版从 `host-telemetry-v2/` 开始累计，保留旧文件。网卡吞吐采用 PID 1 的网卡计数，网卡标识不可核对时显示缺测。若在 OrbStack 运行，Linux 采集范围是虚拟机暴露的设备和传感器。
+
+### 容器流量采集（可选）
+
+可在单独的测试部署中将 `EMMCGUARD_DOCKER_STATS_SOCKET` 指向已有的 Docker Unix 套接字。NasVital 仅发送读取 Docker API 版本、容器清单、配置和统计信息的 `GET` 请求。原始 Docker 套接字本身拥有管理权限，建议使用仅开放这些 API 的只读代理。演示模式使用虚构数据，不连接套接字。
+
+每五分钟读取一次容器网卡累计收发字节，最多保留 30 天的查询历史。统计包含局域网和容器之间的流量。采样时发现使用宿主网络或共享网络命名空间的容器会被排除。两次采样之间短暂运行的共享容器可能未被检测，其流量可能计入命名空间所属容器。计数器重置、重启或采样缺失会留下覆盖空档。统计按 Docker 容器 ID 汇总，更名会延续同一容器的记录。同名容器按短 ID 区分，早期仅保存名称的记录单独标记。
+
+`today` 从服务所在时区的零点起算。统计仅计入完整落在查询时段内的采样区间，跨越边界时 API 会返回 `boundary_skipped: true`。
 
 ## 端口、镜像拉取与常见问题排障
 
@@ -95,7 +106,7 @@ go build -o emmcguard ./cmd/emmcguard
 
 # 多架构 Docker 镜像构建
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.4.3 -t yourname/nasvital:latest --push .
+  --build-arg VERSION=0.4.4 -t yourname/nasvital:0.4.4 --push .
 ```
 
 ## 技术原理简述

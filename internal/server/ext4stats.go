@@ -16,10 +16,12 @@ import (
 )
 
 type ext4SuperCacheEntry struct {
-	checkedAt time.Time
-	ok        bool
-	createdAt time.Time
-	sbKB      uint64
+	checkedAt  time.Time
+	ok         bool
+	createdAt  time.Time
+	filesystem os.FileInfo
+	deviceNode os.FileInfo
+	lastKB     uint64
 }
 
 type ext4Cache struct {
@@ -148,11 +150,6 @@ func resolveExt4SysDir(sysRoot string) (ext4Dir string, effectiveSysRoot string)
 	if _, err := os.Stat(p); err == nil {
 		return p, sysRoot
 	}
-	if filepath.Clean(sysRoot) != "/sys" {
-		if _, err := os.Stat("/sys/fs/ext4"); err == nil {
-			return "/sys/fs/ext4", "/sys"
-		}
-	}
 	return "", ""
 }
 
@@ -220,12 +217,17 @@ func collectExt4ByDiskWithCache(sysRoot, devRoot string, mounts map[string]strin
 		if name == "" || strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "dm-") || strings.HasPrefix(name, "md") {
 			continue
 		}
-		kbRaw, err := os.ReadFile(filepath.Join(ext4Dir, name, "lifetime_write_kbytes"))
+		fsDir := filepath.Join(ext4Dir, name)
+		fsInfo, err := os.Stat(fsDir)
+		if err != nil || !fsInfo.IsDir() {
+			continue
+		}
+		kbRaw, err := os.ReadFile(filepath.Join(fsDir, "lifetime_write_kbytes"))
 		if err != nil {
 			continue
 		}
 		kbVal, err := strconv.ParseUint(strings.TrimSpace(string(kbRaw)), 10, 64)
-		if err != nil {
+		if err != nil || kbVal > ^uint64(0)/1024 {
 			continue
 		}
 
@@ -248,48 +250,16 @@ func collectExt4ByDiskWithCache(sysRoot, devRoot string, mounts map[string]strin
 		var ageDays float64
 		devPath := filepath.Join(devRoot, name)
 
-		var entry ext4SuperCacheEntry
-		var hit bool
-		if cache != nil {
-			cache.mu.Lock()
-			if c, ok := cache.entries[devPath]; ok {
-				// 正结果（已读到创建时间）永久复用；负结果缓存 1 小时防止每 5 分钟重试裸盘
-				if c.ok || now.Sub(c.checkedAt) < time.Hour {
-					entry = c
-					hit = true
-				}
-			}
-			cache.mu.Unlock()
-		}
 		if parentHasCoreMount[parent] && !hasAnyCoreSystemMount(partMounts) {
 			partMounts = append(partMounts, "/")
 		}
-		if !hit && shouldReadExt4SuperblockCtx(effectiveSysRoot, parent, ext4CountByParent[parent], hasAnyHostMounts, partMounts...) {
-			createdAt, sbKB, ok := readExt4SuperblockInfo(devPath)
-			entry = ext4SuperCacheEntry{
-				checkedAt: now,
-				// 只要成功解析到合法 ext4 超级块即永久缓存（即便 s_mkfs_time == 0 也不会变化，避免每小时重复打开裸盘）
-				ok:        ok,
-				createdAt: createdAt,
-				sbKB:      sbKB,
-			}
-			hit = true
-			if cache != nil {
-				cache.mu.Lock()
-				cache.entries[devPath] = entry
-				cache.mu.Unlock()
-			}
-		}
-		if hit {
-			if kbVal == 0 && entry.sbKB > 0 {
-				kbVal = entry.sbKB
-			}
-			if !entry.createdAt.IsZero() {
-				c := entry.createdAt
-				createdPtr = &c
-				if d := now.Sub(c).Hours() / 24.0; d >= 0.01 {
-					ageDays = float64(int(d*10+0.5)) / 10.0
-				}
+		if shouldReadExt4SuperblockCtx(effectiveSysRoot, parent, ext4CountByParent[parent], hasAnyHostMounts, partMounts...) {
+			nodeInfo, _ := os.Stat(devPath)
+			entry := ext4CreationSample(cache, devPath, fsInfo, nodeInfo, kbVal, now)
+			if !entry.createdAt.IsZero() && !entry.createdAt.After(now) {
+				created := entry.createdAt
+				createdPtr = &created
+				ageDays = now.Sub(created).Hours() / 24
 			}
 		}
 		byDisk[parent] = append(byDisk[parent], emmc.Ext4PartitionInfo{
@@ -324,6 +294,32 @@ func collectExt4ByDiskWithCache(sysRoot, devRoot string, mounts map[string]strin
 	return byDisk
 }
 
+func ext4CreationSample(cache *ext4Cache, path string, filesystem, deviceNode os.FileInfo, kb uint64, now time.Time) ext4SuperCacheEntry {
+	if cache != nil {
+		cache.mu.Lock()
+		if entry, found := cache.entries[path]; found && os.SameFile(entry.filesystem, filesystem) && kb >= entry.lastKB {
+			sameNode := deviceNode != nil && entry.deviceNode != nil && os.SameFile(entry.deviceNode, deviceNode)
+			if (entry.ok && sameNode) || (!entry.ok && now.Sub(entry.checkedAt) < time.Hour && (sameNode || entry.deviceNode == nil && deviceNode == nil)) {
+				entry.lastKB = kb
+				cache.entries[path] = entry
+				cache.mu.Unlock()
+				return entry
+			}
+		}
+		cache.mu.Unlock()
+	}
+	entry := ext4SuperCacheEntry{checkedAt: now, filesystem: filesystem, deviceNode: deviceNode, lastKB: kb}
+	entry.createdAt, _, entry.ok = readExt4SuperblockInfo(path)
+	if cache != nil {
+		cache.mu.Lock()
+		if newer, ok := cache.entries[path]; !ok || !newer.checkedAt.After(now) {
+			cache.entries[path] = entry
+		}
+		cache.mu.Unlock()
+	}
+	return entry
+}
+
 // attachExt4ToDevice 将整盘名下采集到的 ext4 跨重启累计写入汇总挂到对应系统盘设备对象上。
 // 建盘时间优先取写入占比最高的主力可写分区（如 /zspace），避免被出厂预制只读/小容量固件分区（如 /boot、/recovery）的旧母盘镜像时间拉偏。
 func attachExt4ToDevice(dev *emmc.Device, parts []emmc.Ext4PartitionInfo) {
@@ -332,12 +328,20 @@ func attachExt4ToDevice(dev *emmc.Device, parts []emmc.Ext4PartitionInfo) {
 	}
 	var total uint64
 	var primaryCreated *time.Time
-	var primaryAge float64
+	var primaryAge, dailySum float64
+	dailyComplete := true
 	copied := make([]emmc.Ext4PartitionInfo, len(parts))
 	copy(copied, parts)
 
 	for _, p := range copied {
 		total += p.LifetimeBytes
+		if p.LifetimeBytes > 0 {
+			if p.CreatedAt != nil && p.AgeDays >= 1 {
+				dailySum += float64(p.LifetimeBytes) / p.AgeDays
+			} else {
+				dailyComplete = false
+			}
+		}
 		if primaryCreated == nil && p.CreatedAt != nil {
 			c := *p.CreatedAt
 			primaryCreated = &c
@@ -348,7 +352,8 @@ func attachExt4ToDevice(dev *emmc.Device, parts []emmc.Ext4PartitionInfo) {
 	dev.Ext4TotalWrittenBytes = total
 	dev.Ext4CreatedAt = primaryCreated
 	dev.Ext4AgeDays = primaryAge
-	if total > 0 && primaryAge >= 1.0 {
-		dev.Ext4DailyAvgBytes = float64(total) / primaryAge
+	dev.Ext4DailyAvgBytes = 0
+	if dailyComplete {
+		dev.Ext4DailyAvgBytes = dailySum
 	}
 }

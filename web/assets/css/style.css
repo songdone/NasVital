@@ -1562,7 +1562,7 @@ svg.i.sm { width: 15px; height: 15px; }
   color: var(--muted);
 }
 
-/* 统一系统盘写入遥测 + 日写负荷单卡 */
+/* 整盘写入遥测 */
 .telemetry-panel {
   padding: 14px 18px;
   gap: 10px;
@@ -1581,9 +1581,9 @@ svg.i.sm { width: 15px; height: 15px; }
 }
 .telemetry-write-top {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 6px;
 }
 .telemetry-num-wrap {
   display: inline-flex;
@@ -1608,17 +1608,7 @@ svg.i.sm { width: 15px; height: 15px; }
   color: var(--faint);
   white-space: nowrap;
 }
-.stat-spark-foot {
-  width: 100%;
-  height: 30px;
-}
-.stat-spark-foot svg {
-  display: block;
-  width: 100%;
-  height: 30px;
-}
-
-.telemetry-dwpd-col {
+.telemetry-secondary-col {
   border-left: 1px solid var(--line);
   padding-left: 14px;
   display: flex;
@@ -1626,18 +1616,12 @@ svg.i.sm { width: 15px; height: 15px; }
   gap: 5px;
   min-width: 0;
 }
-.telemetry-dwpd-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.telemetry-dwpd-label {
+.telemetry-secondary-label {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--muted);
 }
-.telemetry-dwpd-val {
+.telemetry-secondary-val {
   font-size: clamp(1.45rem, 1.25rem + 0.65vw, 1.72rem);
   font-weight: 800;
   line-height: 1;
@@ -1645,12 +1629,7 @@ svg.i.sm { width: 15px; height: 15px; }
   letter-spacing: -.02em;
   color: var(--ok-text);
 }
-.telemetry-dwpd-val.ok { color: var(--ok-text); }
-.telemetry-dwpd-val.amber { color: var(--amber-text); }
-.telemetry-dwpd-val.warn { color: var(--warn-text); }
-.telemetry-dwpd-val.crit { color: var(--crit-text); }
-.telemetry-dwpd-val.unknown { color: var(--muted); }
-.telemetry-dwpd-sub {
+.telemetry-secondary-sub {
   font-size: 0.7rem;
   line-height: 1.38;
   color: var(--faint);
@@ -1686,7 +1665,7 @@ svg.i.sm { width: 15px; height: 15px; }
     grid-template-columns: 1fr;
     gap: 12px;
   }
-  .telemetry-dwpd-col {
+  .telemetry-secondary-col {
     border-left: none;
     border-top: 1px solid var(--line);
     padding-left: 0;
@@ -1747,7 +1726,7 @@ svg.i.sm { width: 15px; height: 15px; }
   min-width: 0;
 }
 @media (max-width: 980px) {
-  .panel-2grid { grid-template-columns: 1fr; }
+  .panel-2grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .chart-panel {
@@ -2214,7 +2193,7 @@ svg.i.sm { width: 15px; height: 15px; }
 .span-5 { grid-column: span 5; }
 .span-7 { grid-column: span 7; }
 @media (max-width: 1024px) {
-  .dash-grid { grid-template-columns: 1fr; }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .span-5, .span-7 { grid-column: span 1; }
 }
 
@@ -2350,7 +2329,94 @@ dialog.report-dialog::backdrop {
   line-height: 1.4;
 }
 
-/* 近 30 天每日写入柱状图 */
+/* 写入分析与每日归档 */
+.write-period-controls { align-self: flex-start; max-inline-size: 100%; }
+.write-period-controls .seg-btn { min-block-size: 28px; }
+.write-device-link, .lifespan-write-link {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.lifespan-write-link { color: var(--pri); font-size: .75rem; font-weight: 650; }
+.write-window-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: .78rem; }
+.write-window-readout strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.write-window-note { margin: 0; line-height: 1.5; }
+#partitionWriteCard .part-compare-host { flex: 0 0 auto; }
+.daily-io-archive-body { display: grid; gap: 9px; padding-block-start: 8px; }
+#writeWindowTable { max-block-size: 22rem; overflow: auto; }
+#dailyIoDeviceSelect { scroll-margin-block-start: 6rem; }
+@media (pointer: coarse) {
+  .write-period-controls .seg-btn { min-block-size: 44px; }
+}
+
+.daily-io-pair { align-items: start; }
+.daily-io-heading { margin: 0; }
+.daily-io-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.daily-io-controls .mini-select { min-width: 0; max-width: min(196px, 100%); }
+.daily-io-controls .seg-group { flex-wrap: wrap; min-width: 0; }
+.daily-io-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.daily-io-summary > div {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  min-width: 0;
+  padding: 6px 9px;
+}
+.daily-io-summary dt, .daily-io-details { color: var(--muted); font-size: 0.73rem; }
+.daily-io-short-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.daily-io-short-summary > div { background: var(--recess); }
+.daily-io-summary .metric-coverage { color: var(--muted); font-size: 0.72rem; font-weight: 400; }
+.system-history-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.system-history-controls > span { font-weight: 650; font-size: 0.8rem; }
+.system-history-controls .seg-group { flex-wrap: wrap; }
+.system-history-controls .seg-btn { min-block-size: 26px; }
+.system-history-controls p { flex-basis: 100%; margin: 0; }
+.system-history-controls p:empty { display: none; }
+#systemTimeseries { align-items: start; }
+#systemTimeseries[aria-busy="true"] { opacity: 0.65; }
+.telemetry-table table :is(th, td) { white-space: normal; }
+.telemetry-table th[scope="row"] { overflow-wrap: anywhere; }
+#containerTrafficNotice { margin: 4px 0 8px; }
+.container-traffic-excluded { color: var(--muted); margin: 6px 0 0; padding-inline-start: 1.15rem; font-size: 0.73rem; }
+.container-traffic-excluded li { overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .system-history-controls .seg-btn { min-block-size: 44px; }
+}
+.daily-io-summary dd {
+  margin: 2px 0 0;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.daily-io-details summary { cursor: pointer; width: fit-content; }
+.daily-io-details p { margin: 5px 0 0; line-height: 1.45; }
+.daily-io-hit { fill: transparent; }
+.daily-io-hit[role="button"] { cursor: pointer; }
+.daily-io-hit[role="button"]:hover { fill: color-mix(in srgb, var(--pri) 8%, transparent); }
+.daily-io-hit:focus-visible, .daily-io-hit[aria-current="date"] {
+  fill: color-mix(in srgb, var(--pri) 10%, transparent);
+  stroke: var(--text);
+  stroke-width: 1.4;
+  outline: none;
+}
+.daily-io-tables > details { margin-block-end: 8px; }
+.daily-io-tables table :is(th, td) { white-space: normal; }
+.daily-io-date-button { white-space: nowrap; min-height: 24px; }
+@media (pointer: coarse) {
+  .daily-io-controls :is(button, select), .daily-io-date-button { min-height: 36px; }
+}
+.daily-io-date-button[aria-current="date"] { border-color: var(--pri); }
+#dailyIoCard [aria-busy="true"] { opacity: 0.65; }
 .daily-io-chart-host {
   width: 100%;
   min-height: 196px;
@@ -2358,17 +2424,8 @@ dialog.report-dialog::backdrop {
   align-items: center;
   justify-content: center;
 }
-.daily-io-bar {
-  cursor: pointer;
-  transition: opacity .14s;
-}
-.daily-io-bar:hover,
-.daily-io-bar:focus-visible {
-  opacity: .84;
-  stroke: var(--text);
-  stroke-width: 1.3;
-  outline: none;
-}
+.daily-io-chart-host > .svg-chart { min-width: 0; }
+.daily-io-bar { pointer-events: none; }
 .daily-io-foot {
   font-size: 0.73rem;
   color: var(--muted);
@@ -2435,12 +2492,21 @@ dialog.report-dialog::backdrop {
 
 /* 写入排行 Top 10 进程 / 容器 */
 .writers-card { display: flex; flex-direction: column; min-width: 0; }
+.writers-card #writersBadge:empty { display: none; }
+.writers-trunc-foot {
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
 .writers-sub-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  gap: 3px;
   margin-top: -4px;
 }
+.writers-sub-bar p { margin: 0; }
 .writers-list {
   display: flex;
   flex-direction: column;
@@ -2465,12 +2531,21 @@ dialog.report-dialog::backdrop {
   gap: 8px;
 }
 .writer-id {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 3px 6px;
   min-width: 0;
 }
+.writer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 2;
+}
 .writer-rank {
+  grid-row: span 2;
+  align-self: start;
   width: 19px;
   height: 19px;
   border-radius: 5px;
@@ -2507,7 +2582,10 @@ dialog.report-dialog::backdrop {
   border: 1px solid var(--line);
   color: var(--muted);
   white-space: nowrap;
-  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .writer-cat.docker {
   color: var(--cat-3);
@@ -2521,14 +2599,8 @@ dialog.report-dialog::backdrop {
   color: var(--pri);
   border-color: color-mix(in srgb, var(--pri) 34%, var(--line));
 }
-.writer-rate-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-  flex: none;
-}
 .writer-rate {
+  flex: none;
   font-size: 0.78rem;
   font-weight: 740;
   font-variant-numeric: tabular-nums;
@@ -2536,12 +2608,6 @@ dialog.report-dialog::backdrop {
   white-space: nowrap;
 }
 .writer-rate.hot { color: var(--warn); }
-.writer-total {
-  font-size: 0.67rem;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .writer-files {
   display: flex;
   flex-direction: column;
@@ -2550,13 +2616,10 @@ dialog.report-dialog::backdrop {
   border-top: 1px dashed var(--line);
 }
 .writer-file-path {
+  display: block;
   font-family: var(--mono);
   font-size: 0.68rem;
   color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 2px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2866,6 +2929,16 @@ dialog.report-dialog::backdrop {
   box-shadow: 0 22px 54px rgba(0, 0, 0, .48), 0 0 0 1px rgba(255, 255, 255, .08);
   background: #0A0B0F;
 }
+.poster-phone-frame.is-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 420px;
+  color: #B8C0CC;
+  font-size: 0.84rem;
+}
+.poster-phone-frame.is-loading .poster-canvas { display: none; }
+.poster-phone-frame.is-loading::after { content: "正在渲染高清体检长图…"; }
 .poster-canvas {
   display: block;
   width: 100%;
@@ -3162,84 +3235,18 @@ dialog.report-dialog::backdrop {
   .calm-context-body { grid-template-columns: 1fr; gap: 8px; }
 }
 
-.writer-file-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.writer-path-tag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 0px 5px;
-  border-radius: 4px;
-  font-size: 0.64rem;
-  font-weight: 700;
-  line-height: 1.45;
-  white-space: nowrap;
-}
-.writer-path-tag.sys {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--warn) 36%, transparent);
-}
-.writer-path-tag.pool {
-  color: var(--faint);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-.writer-file-row .writer-file-path {
-  flex: 1;
-  min-width: 0;
-}
-.writer-mixed-note {
-  font-size: 0.69rem;
-  line-height: 1.45;
-  color: var(--muted);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--recess);
-  border: 1px dashed var(--line);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- v0.3.3：写入排行目标盘分栏（系统盘 eMMC / 用户硬盘 / 全部） ---------- */
-.writers-scope-bar {
-  display: flex;
-  align-items: center;
-  margin-top: -2px;
-}
-.writers-target-seg {
-  width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.82fr);
-}
 .writers-target-seg .seg-btn {
   display: inline-flex;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 5px 8px;
-  font-size: 0.74rem;
-  white-space: nowrap;
+  padding-inline: 7px;
 }
-@media (max-width: 420px) {
-  .writers-target-seg {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 0.75fr);
-  }
-  .writers-target-seg .seg-btn {
-    padding: 4px 5px;
-    font-size: 0.7rem;
-    gap: 3px;
-  }
-  .writers-target-seg .seg-count {
-    min-width: 15px;
-    padding: 0 4px;
-    font-size: 0.62rem;
-  }
+.writers-target-seg .seg-btn:focus-visible,
+.writers-list:focus-visible {
+  outline: 2px solid var(--pri);
+  outline-offset: 2px;
 }
 .seg-count {
   display: inline-flex;
@@ -3256,36 +3263,13 @@ dialog.report-dialog::backdrop {
   opacity: 0.9;
 }
 .writer-target-pill {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
   padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 0.65rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.writer-target-pill.sys {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--warn) 36%, transparent);
-}
-.writer-target-pill.pool {
-  color: var(--muted);
-  background: var(--surface);
   border: 1px solid var(--line);
-}
-.writer-target-pill.mixed {
-  color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 14%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--pri) 38%, transparent);
-}
-.writers-empty-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 18px 12px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 620;
+  white-space: nowrap;
 }
 .inline-switch-btn {
   padding: 4px 11px;
@@ -3303,9 +3287,8 @@ dialog.report-dialog::backdrop {
   border-color: var(--pri);
 }
 
-/* ---------- v0.3.3 / v0.4.0：独立温度传感器模块 & 精密散热风扇监控模块 ---------- */
-.sys-thermal-fan-grid.is-thermal-expanded,
-.sys-thermal-fan-grid.is-fan-compact {
+/* ---------- SYSTEM LOAD：设备温度与风扇转速 ---------- */
+.sys-thermal-fan-grid {
   align-items: start;
 }
 
@@ -3316,641 +3299,206 @@ dialog.report-dialog::backdrop {
   gap: 12px;
 }
 
-.thermal-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+.sys-thermal-fan-grid .gpanel-title {
+  margin: 0;
 }
 
 .sys-thermal-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  align-content: start;
-  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 8px;
 }
 
-.sys-thermal-grid.is-scrollable {
-  max-height: 316px;
-  overflow-y: auto;
-  padding-right: 4px;
-  flex: 0 1 auto;
+.sys-thermal-grid > .sys-unavailable,
+.sys-thermal-grid > .empty-inline {
+  grid-column: 1 / -1;
 }
-.sys-thermal-grid.is-expanded {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-height: 316px;
-  overflow-y: auto;
-  padding-right: 4px;
-  flex: 0 1 auto;
-}
-.writers-trunc-foot {
-  margin-top: 8px;
-  padding: 6px 10px;
+
+.sensor-group {
+  min-inline-size: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--surface-2);
-  border: 1px dashed var(--line);
-  color: var(--faint);
-  font-size: 0.72rem;
-  text-align: center;
 }
-.poster-phone-frame.is-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 420px;
-  color: #B8C0CC;
-  font-size: 0.84rem;
-}
-.poster-phone-frame.is-loading .poster-canvas {
-  display: none;
-}
-.poster-phone-frame.is-loading::after {
-  content: "正在渲染高清体检长图…";
-}
-.sys-thermal-grid.is-expanded .thermal-tile {
-  padding: 9px 10px;
-  gap: 7px;
-}
-.sys-thermal-grid.is-expanded .thermal-name {
+
+.sensor-group h4 {
+  margin: 0 0 4px;
+  color: var(--muted);
   font-size: 0.75rem;
-}
-.sys-thermal-grid.is-expanded .thermal-val {
-  font-size: 0.96rem;
-}
-.sys-thermal-grid.is-expanded .thermal-state {
-  padding: 1px 5px;
-  font-size: 0.61rem;
-}
-.sys-thermal-grid.is-expanded .thermal-src {
-  font-size: 0.6rem;
+  font-weight: 650;
 }
 
-.thermal-fold-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 7px 11px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  border: 1px dashed var(--line-strong);
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-.thermal-fold-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.thermal-fold-btn {
-  appearance: none;
-  border: 1px solid color-mix(in srgb, var(--pri) 36%, var(--line));
-  background: color-mix(in srgb, var(--pri) 10%, var(--surface));
-  color: var(--pri);
-  font-size: 0.71rem;
-  font-weight: 660;
-  padding: 3px 9px;
-  border-radius: 99px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.16s, border-color 0.16s;
-}
-.thermal-fold-btn:hover {
-  background: color-mix(in srgb, var(--pri) 18%, var(--surface));
-  border-color: var(--pri);
+.sensor-group > p {
+  margin: 0;
+  padding-block: 5px;
 }
 
-@media (max-width: 1200px) {
-  .sys-thermal-grid.is-expanded {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 600px) {
-  .sys-thermal-grid,
-  .sys-thermal-grid.is-expanded {
-    grid-template-columns: 1fr;
-  }
+.sensor-warnings {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
 }
 
-.thermal-tile {
-  padding: 10px 12px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+.sensor-warnings h4 {
+  color: var(--text);
+}
+
+.sensor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sensor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 8px;
-  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+  padding-block: 6px;
 }
-.thermal-tile:hover {
-  border-color: var(--line-strong);
+
+.sensor-row + .sensor-row {
+  border-block-start: 1px solid var(--line);
 }
-.thermal-tile.warn {
-  border-color: color-mix(in srgb, var(--warn) 34%, var(--line));
-  background: color-mix(in srgb, var(--warn) 5%, var(--surface-2));
+
+.sensor-name,
+.sensor-reading {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
-.thermal-tile.crit {
-  border-color: color-mix(in srgb, var(--crit) 42%, var(--line));
-  background: color-mix(in srgb, var(--crit) 6%, var(--surface-2));
+
+.sensor-name {
+  overflow-wrap: anywhere;
 }
-.thermal-tile-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-.thermal-name-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.thermal-name {
-  font-size: 0.81rem;
-  font-weight: 660;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
+
+.sensor-reading {
+  justify-items: end;
+  text-align: end;
   white-space: nowrap;
-}
-.thermal-src {
-  display: inline-block;
-  align-self: flex-start;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-family: var(--mono);
-  font-size: 0.64rem;
-  color: var(--faint);
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.thermal-val-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex: none;
-}
-.thermal-state {
-  padding: 1px 6px;
-  border-radius: 99px;
-  font-size: 0.65rem;
-  font-weight: 680;
-  color: var(--good);
-  background: color-mix(in srgb, var(--good) 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--good) 28%, transparent);
-}
-.thermal-state.warn {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
-  border-color: color-mix(in srgb, var(--warn) 34%, transparent);
-}
-.thermal-state.crit {
-  color: var(--crit);
-  background: color-mix(in srgb, var(--crit) 15%, var(--surface));
-  border-color: color-mix(in srgb, var(--crit) 38%, transparent);
-}
-.thermal-val {
-  font-size: 1.12rem;
-  font-weight: 780;
-  line-height: 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  color: var(--text);
 }
-.thermal-val.warn { color: var(--warn); }
-.thermal-val.crit { color: var(--crit); }
-.thermal-unit {
-  margin-left: 2px;
-  font-size: 0.7rem;
-  font-weight: 620;
-  color: var(--muted);
+
+.sensor-reading strong {
+  font-size: 0.95rem;
+  font-weight: 700;
 }
-.thermal-track-wrap {
-  position: relative;
+
+.sys-fan-card .sensor-reading strong {
+  font-size: 1.12rem;
+}
+
+.fan-overview-row {
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: 4px;
+}
+
+.fan-unavailable {
   display: flex;
   align-items: center;
-  height: 10px;
+  gap: 8px;
 }
-.thermal-track {
+
+.fan-dial {
   display: block;
-  width: 100%;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--surface-3);
-  border: 1px solid var(--line);
-  overflow: hidden;
-}
-.thermal-fill {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--good) 76%, #38bdf8), var(--good));
-  transition: width 0.55s var(--ease);
-}
-.thermal-fill.warn {
-  background: linear-gradient(90deg, var(--good), var(--warn));
-}
-.thermal-fill.crit {
-  background: linear-gradient(90deg, var(--warn), var(--crit));
-}
-.thermal-mark {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: color-mix(in srgb, var(--muted) 32%, transparent);
-  pointer-events: none;
-}
-.thermal-mark.m65 { left: 65%; }
-.thermal-mark.m80 { left: 80%; background: color-mix(in srgb, var(--crit) 42%, transparent); }
-
-/* ---------- 精密散热风扇监控卡片 ---------- */
-.sys-fans-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  justify-content: flex-start;
-  flex: 1;
-}
-.sys-thermal-fan-grid:not(.is-thermal-expanded):not(.is-fan-compact) .sys-fans-grid .fan-module {
-  flex: 1;
-}
-
-.fan-module {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background:
-    radial-gradient(140px 110px at 56px 50%, color-mix(in srgb, var(--good) 10%, transparent), transparent 72%),
-    var(--surface-2);
-  border: 1px solid var(--line);
-  transition: border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
-  overflow: hidden;
-}
-.fan-module:hover {
-  border-color: var(--line-strong);
-}
-.fan-module.warn {
-  background:
-    radial-gradient(140px 110px at 56px 50%, color-mix(in srgb, var(--warn) 13%, transparent), transparent 72%),
-    var(--surface-2);
-  border-color: color-mix(in srgb, var(--warn) 34%, var(--line));
-}
-.fan-module.crit {
-  background:
-    radial-gradient(140px 110px at 56px 50%, color-mix(in srgb, var(--crit) 15%, transparent), transparent 72%),
-    var(--surface-2);
-  border-color: color-mix(in srgb, var(--crit) 42%, var(--line));
-}
-.fan-module.unknown {
-  background: var(--surface-2);
-}
-.sys-fans-grid.is-single .fan-module {
-  padding: 18px 20px;
-  gap: 18px;
-}
-
-.fan-dial-wrap {
-  position: relative;
-  width: 84px;
-  height: 84px;
+  inline-size: 76px;
+  block-size: 76px;
   flex: none;
 }
-.sys-fans-grid.is-single .fan-dial-wrap {
-  width: 106px;
-  height: 106px;
-}
-.fan-dial-svg,
-.fan-impeller-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.fan-tick {
-  stroke: color-mix(in srgb, var(--muted) 30%, transparent);
-  stroke-width: 1.1;
-  stroke-linecap: round;
-}
-.fan-tick.major {
-  stroke: color-mix(in srgb, var(--muted) 62%, transparent);
-  stroke-width: 1.45;
-}
-.fan-arc-bg {
-  fill: none;
-  stroke: color-mix(in srgb, var(--muted) 20%, var(--surface-3));
-  stroke-width: 5.5;
-  stroke-linecap: round;
-}
-.fan-arc-fill {
-  fill: none;
-  stroke: var(--good);
-  stroke-width: 5.5;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--good) 45%, transparent));
-  transition: stroke-dashoffset 0.7s var(--ease), stroke 0.25s, opacity 0.25s;
-}
-.fan-arc-fill.warn {
-  stroke: var(--warn);
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--warn) 48%, transparent));
-}
-.fan-arc-fill.crit {
-  stroke: var(--crit);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--crit) 55%, transparent));
-}
-.fan-arc-fill.unknown {
-  stroke: var(--off);
-  filter: none;
-}
-.fan-shroud-outer {
+
+.fan-shroud-outer,
+.fan-hub {
   fill: var(--surface-3);
   stroke: var(--line-strong);
-  stroke-width: 1.25;
-}
-.fan-shroud-cavity {
-  fill: color-mix(in srgb, var(--bg) 62%, var(--surface));
-  stroke: color-mix(in srgb, var(--line-strong) 75%, transparent);
-  stroke-width: 1;
-}
-:root[data-mode="light"] .fan-shroud-cavity {
-  fill: color-mix(in srgb, var(--surface-3) 55%, var(--surface));
+  stroke-width: 1.5;
 }
 
-.fan-impeller-svg {
-  transform-origin: 50% 50%;
-  animation: nasvital-fan-spin var(--fan-dur, 1.8s) linear infinite;
-  will-change: transform;
+.fan-shroud-cavity,
+.fan-hub-core {
+  fill: var(--bg-2);
+  stroke: var(--line);
+  stroke-width: 1.5;
 }
-.fan-impeller-svg.is-stopped {
-  animation: none;
-  opacity: 0.45;
-}
+
 .fan-blade {
   fill: color-mix(in srgb, var(--text) 64%, var(--surface-2));
-  stroke: color-mix(in srgb, var(--bg) 55%, transparent);
-  stroke-width: 0.75;
+  stroke: var(--surface);
+  stroke-width: 1;
   stroke-linejoin: round;
-  transition: fill 0.25s;
-}
-:root[data-mode="light"] .fan-blade {
-  fill: color-mix(in srgb, var(--text) 56%, var(--surface-3));
-  stroke: color-mix(in srgb, var(--surface) 72%, transparent);
-}
-.fan-module:hover .fan-blade {
-  fill: color-mix(in srgb, var(--good) 24%, var(--text));
-}
-.fan-hub-rim {
-  fill: var(--surface-3);
-  stroke: var(--line-strong);
-  stroke-width: 1.2;
-}
-.fan-hub-core {
-  fill: var(--surface);
-  stroke: color-mix(in srgb, var(--line-strong) 80%, transparent);
-  stroke-width: 0.9;
-}
-.fan-hub-groove {
-  fill: none;
-  stroke: color-mix(in srgb, var(--muted) 38%, transparent);
-  stroke-width: 0.85;
-}
-.fan-hub-led {
-  fill: var(--good);
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--good) 65%, transparent));
-}
-.fan-hub-led.warn {
-  fill: var(--warn);
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--warn) 65%, transparent));
-}
-.fan-hub-led.crit {
-  fill: var(--crit);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--crit) 70%, transparent));
-}
-.fan-hub-led.unknown {
-  fill: var(--off);
-  filter: none;
 }
 
-@keyframes nasvital-fan-spin {
-  from { transform: rotate(0deg); }
+.fan-duty-track,
+.fan-duty-arc {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+}
+
+.fan-duty-arc { stroke: var(--pri); }
+.fan-duty-arc[hidden] { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fan-overview-row.is-spinning .fan-impeller {
+    transform-origin: 50% 50%;
+    animation: fan-spin var(--fan-duration) linear infinite;
+  }
+  .is-motion-paused .fan-overview-row.is-spinning .fan-impeller {
+    animation-play-state: paused;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fan-motion-button { display: none; }
+}
+
+@keyframes fan-spin {
   to { transform: rotate(360deg); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .fan-impeller-svg {
-    animation: none;
-  }
-}
 
-.fan-telemetry {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.fan-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.fan-name-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.fan-name {
-  font-size: 0.83rem;
-  font-weight: 700;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fan-chip-tag {
-  flex: none;
-  padding: 0 5px;
-  border-radius: 4px;
-  font-family: var(--mono);
-  font-size: 0.63rem;
-  color: var(--faint);
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-.fan-state-pill {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 99px;
-  font-size: 0.66rem;
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--good);
-  background: color-mix(in srgb, var(--good) 13%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--good) 32%, transparent);
-}
-.fan-state-pill.warn {
+.sensor-reading.warn strong,
+.sensor-reading.warn .sensor-meta {
   color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, var(--surface));
-  border-color: color-mix(in srgb, var(--warn) 36%, transparent);
 }
-.fan-state-pill.crit {
+
+.sensor-reading.crit strong,
+.sensor-reading.crit .sensor-meta {
   color: var(--crit);
-  background: color-mix(in srgb, var(--crit) 16%, var(--surface));
-  border-color: color-mix(in srgb, var(--crit) 40%, transparent);
-}
-.fan-state-pill.unknown {
-  color: var(--muted);
-  background: var(--surface);
-  border-color: var(--line);
 }
 
-.fan-rpm-row {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  flex-wrap: wrap;
+.sensor-reading small,
+.sensor-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 400;
 }
-.fan-rpm-num {
-  font-size: 1.46rem;
-  font-weight: 820;
-  line-height: 1;
-  letter-spacing: -0.025em;
-  font-variant-numeric: tabular-nums;
+
+.sensor-details {
+  border-block-start: 1px solid var(--line);
+}
+
+.sensor-details > summary {
+  min-block-size: 32px;
+  padding-block: 8px 4px;
   color: var(--text);
-}
-.sys-fans-grid.is-single .fan-rpm-num {
-  font-size: 1.72rem;
-}
-.fan-rpm-num.warn { color: var(--warn); }
-.fan-rpm-num.crit { color: var(--crit); }
-.fan-rpm-num.unknown { color: var(--muted); }
-.fan-rpm-unit {
-  font-size: 0.73rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-.fan-duty-chip {
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: 5px;
-  font-size: 0.68rem;
-  font-weight: 620;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--line);
-}
-
-.fan-meter-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.fan-seg-bar {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 3px;
-  height: 6px;
-}
-.fan-seg {
-  border-radius: 2px;
-  background: var(--surface-3);
-  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-  transition: background-color 0.35s var(--ease), border-color 0.35s var(--ease), box-shadow 0.35s;
-}
-.fan-seg.is-on.ok {
-  background: var(--good);
-  border-color: transparent;
-}
-.fan-seg.is-on.warn {
-  background: var(--warn);
-  border-color: transparent;
-}
-.fan-seg.is-on.crit {
-  background: var(--crit);
-  border-color: transparent;
-}
-.fan-scale-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.64rem;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-.fan-nopwm-note {
-  font-size: 0.68rem;
-  color: var(--faint);
+  font-size: 0.78rem;
   line-height: 1.4;
-}
-.fan-duty-chip[hidden],
-.fan-meter-wrap[hidden],
-.fan-nopwm-note[hidden] {
-  display: none !important;
+  cursor: pointer;
 }
 
-.fan-empty-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  border: 1px dashed var(--line-strong);
-}
-.fan-empty-icon {
-  width: 54px;
-  height: 54px;
-  flex: none;
-  opacity: 0.45;
-}
-.fan-empty-icon svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.fan-empty-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 0.75rem;
+.sensor-details > summary > span {
   color: var(--muted);
-  line-height: 1.5;
-}
-.fan-empty-copy strong {
-  color: var(--text);
-  font-size: 0.8rem;
 }
 
-@media (max-width: 520px) {
-  .fan-module,
-  .sys-fans-grid.is-single .fan-module {
-    padding: 10px 11px;
-    gap: 10px;
-  }
-  .fan-dial-wrap,
-  .sys-fans-grid.is-single .fan-dial-wrap {
-    width: 72px;
-    height: 72px;
-  }
-  .fan-rpm-num,
-  .sys-fans-grid.is-single .fan-rpm-num {
-    font-size: 1.24rem;
-  }
+.sensor-details[open] > summary {
+  margin-block-end: 4px;
+}
+
+.sensor-time {
+  margin: 0 0 4px;
 }
 
 /* ---------- v0.4.0：6 项视觉 UI 精修与排版升级 ---------- */

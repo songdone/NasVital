@@ -71,6 +71,8 @@
     sectionNav: document.getElementById("sectionNav"),
     lastTickTime: document.getElementById("lastTickTime"),
     headerVerBadge: document.getElementById("headerVerBadge"),
+    demoModeBadge: document.getElementById("demoModeBadge"),
+    archiveSourceNotice: document.getElementById("archiveSourceNotice"),
 
     cockpitTitleText: document.getElementById("cockpitTitleText"),
     cockpitModeBadge: document.getElementById("cockpitModeBadge"),
@@ -90,8 +92,6 @@
     lifespanInstantHint: document.getElementById("lifespanInstantHint"),
     lifespanRateLabel: document.getElementById("lifespanRateLabel"),
     lifespanRateVal: document.getElementById("lifespanRateVal"),
-    lifespanTodayLabel: document.getElementById("lifespanTodayLabel"),
-    lifespanInstantVs24h: document.getElementById("lifespanInstantVs24h"),
     lifespanBudgetLabel: document.getElementById("lifespanBudgetLabel"),
     lifespanBudgetVal: document.getElementById("lifespanBudgetVal"),
     lifespanBudgetBox: document.getElementById("lifespanBudgetBox"),
@@ -123,10 +123,24 @@
     statWriteRateHint: document.getElementById("statWriteRateHint"),
     statWrite24Val: document.getElementById("statWrite24Val"),
     statWrite24Unit: document.getElementById("statWrite24Unit"),
-    statWriteSpark: document.getElementById("statWriteSpark"),
-    statDwpdBadge: document.getElementById("statDwpdBadge"),
-    statDwpdVal: document.getElementById("statDwpdVal"),
-    statDwpdSub: document.getElementById("statDwpdSub"),
+    statWriteCoverage: document.getElementById("statWriteCoverage"),
+    statWriteSecondaryLabel: document.getElementById("statWriteSecondaryLabel"),
+    statWriteSecondary: document.getElementById("statWriteSecondary"),
+    statWriteSecondaryNote: document.getElementById("statWriteSecondaryNote"),
+    partitionWriteDevice: document.getElementById("partitionWriteDevice"),
+    partitionExt4Details: document.getElementById("partitionExt4Details"),
+    partitionExt4Table: document.getElementById("partitionExt4Table"),
+    writeWindowMetricLabel: document.getElementById("writeWindowMetricLabel"),
+    writeWindowMetric: document.getElementById("writeWindowMetric"),
+    writeWindowCoverage: document.getElementById("writeWindowCoverage"),
+    writeWindowChart: document.getElementById("writeWindowChart"),
+    writeWindowSamples: document.getElementById("writeWindowSamples"),
+    writeWindowTable: document.getElementById("writeWindowTable"),
+    writeWindowNote: document.getElementById("writeWindowNote"),
+    showSystemWrite: document.getElementById("showSystemWrite"),
+    lifespanWriteLabel: document.getElementById("lifespanWriteLabel"),
+    writeTelemetryHeading: document.getElementById("writeTelemetryHeading"),
+    dailyArchive: document.getElementById("dailyArchive"),
 
     bpsWindowBadge: document.getElementById("bpsWindowBadge"),
     bpsChartHost: document.getElementById("bpsChartHost"),
@@ -142,22 +156,32 @@
 
     partTopHint: document.getElementById("partTopHint"),
     partCompareHost: document.getElementById("partCompareHost"),
-    partMode24hBtn: document.querySelector('[data-part-mode="24h"]'),
 
     dailyIoTitle: document.getElementById("dailyIoTitle"),
-    dailyIoBadge: document.getElementById("dailyIoBadge"),
+    dailyIoTotal: document.getElementById("dailyIoTotal"),
+    dailyIoDemo: document.getElementById("dailyIoDemo"),
+    dailyIoToday: document.getElementById("dailyIoToday"),
+    dailyIoTodayCoverage: document.getElementById("dailyIoTodayCoverage"),
+    dailyIoRolling: document.getElementById("dailyIoRolling"),
+    dailyIoRollingCoverage: document.getElementById("dailyIoRollingCoverage"),
+    dailyIoDuration: document.getElementById("dailyIoDuration"),
+    dailyIoMeasuredAvg: document.getElementById("dailyIoMeasuredAvg"),
+    dailyIoDetails: document.getElementById("dailyIoDetails"),
+    dailyIoReference: document.getElementById("dailyIoReference"),
+    dailyIoUnpaired: document.getElementById("dailyIoUnpaired"),
+    dailyIoGrouped: document.getElementById("dailyIoGrouped"),
+    dailyIoGroupedBody: document.getElementById("dailyIoGroupedBody"),
+    dailyIoDayTable: document.getElementById("dailyIoDayTable"),
     dailyIoDeviceSelect: document.getElementById("dailyIoDeviceSelect"),
-    dailyIoAvgPill: document.getElementById("dailyIoAvgPill"),
     dailyIoTableBtn: document.getElementById("dailyIoTableBtn"),
     dailyIoChartHost: document.getElementById("dailyIoChartHost"),
     dailyIoFoot: document.getElementById("dailyIoFoot"),
     dailyIoTableWrap: document.getElementById("dailyIoTableWrap"),
 
+    writersTitle: document.getElementById("writersTitle"),
     writersBadge: document.getElementById("writersBadge"),
-    writersTargetSysLabel: document.getElementById("writersTargetSysLabel"),
-    writersCntSys: document.getElementById("writersCntSys"),
-    writersCntData: document.getElementById("writersCntData"),
-    writersCntAll: document.getElementById("writersCntAll"),
+    writersDemo: document.getElementById("writersDemo"),
+    writersTargetButtons: document.querySelectorAll("[data-writers-target]"),
     writersSubHint: document.getElementById("writersSubHint"),
     writersListHost: document.getElementById("writersListHost"),
 
@@ -190,6 +214,14 @@
     sysNetRxVal: document.getElementById("sysNetRxVal"),
     sysNetTxVal: document.getElementById("sysNetTxVal"),
     sysTempSummarySub: document.getElementById("sysTempSummarySub"),
+    systemTimeseries: document.getElementById("systemTimeseries"),
+    systemHistoryNotice: document.getElementById("systemHistoryNotice"),
+    sysNetChartTitle: document.getElementById("sysNetChartTitle"),
+    containerTrafficDetails: document.getElementById("containerTrafficDetails"),
+    containerTrafficPeriod: document.getElementById("containerTrafficPeriod"),
+    containerTrafficNotice: document.getElementById("containerTrafficNotice"),
+    containerTrafficTable: document.getElementById("containerTrafficTable"),
+    containerTrafficExcluded: document.getElementById("containerTrafficExcluded"),
     sysLoadWindowBadge: document.getElementById("sysLoadWindowBadge"),
     sysLoadChartHost: document.getElementById("sysLoadChartHost"),
     sysLoadLegendHost: document.getElementById("sysLoadLegendHost"),
@@ -200,15 +232,17 @@
     sysNetLegendHost: document.getElementById("sysNetLegendHost"),
     sysNetTableBtn: document.getElementById("sysNetTableBtn"),
     sysNetTableWrap: document.getElementById("sysNetTableWrap"),
-    sysThermalFanGrid: document.getElementById("sysThermalFanGrid"),
-    sysTempCountBadge: document.getElementById("sysTempCountBadge"),
-    sysTempExpandBtn: document.getElementById("sysTempExpandBtn"),
     sysTempBadge: document.getElementById("sysTempBadge"),
     sysTempBody: document.getElementById("sysTempBody"),
-    sysTempFoldBar: document.getElementById("sysTempFoldBar"),
-    sysFanModeBadge: document.getElementById("sysFanModeBadge"),
+    sysTempDetails: document.getElementById("sysTempDetails"),
+    sysTempDetailsCount: document.getElementById("sysTempDetailsCount"),
+    sysTempDetailBody: document.getElementById("sysTempDetailBody"),
     sysFanBadge: document.getElementById("sysFanBadge"),
+    sysFanMotion: document.getElementById("sysFanMotion"),
     sysFansBody: document.getElementById("sysFansBody"),
+    sysFanDetails: document.getElementById("sysFanDetails"),
+    sysFanDetailsCount: document.getElementById("sysFanDetailsCount"),
+    sysFanDetailBody: document.getElementById("sysFanDetailBody"),
 
     diskSummaryPills: document.getElementById("diskSummaryPills"),
     disksHealthGrid: document.getElementById("disksHealthGrid"),
@@ -316,6 +350,7 @@
     settingsResetBtn: document.getElementById("settingsResetBtn"),
     settingsSaveBtn: document.getElementById("settingsSaveBtn"),
     reportModal: document.getElementById("reportModal"),
+    reportDemoNotice: document.getElementById("reportDemoNotice"),
     reportPosterPane: document.getElementById("reportPosterPane"),
     reportTextPane: document.getElementById("reportTextPane"),
     posterThemeGroup: document.getElementById("posterThemeGroup"),
@@ -376,14 +411,20 @@
     dailyIO: null,
     dailyIoDays: 30,
     dailyIoDevice: "",
+    writePeriod: "live",
+    writeWindow: null,
+    writeWindowStatus: "",
+    writeWindowAbort: null,
+    writeWindowLastFetch: 0,
     writers: null,
     writersPeriod: "live",
-    writersTarget: "sysdisk",
+    writersDate: "",
+    writersTarget: "all",
     writersReqSeq: 0,
     writersLastHtml: "",
     writersLastViewKey: "",
-    writersLastStructKey: "",
     dailyIoReqSeq: 0,
+    dailyIoUsingCache: false,
     eventsReqSeq: 0,
     reportReqSeq: 0,
     healthReqSeq: 0,
@@ -400,16 +441,23 @@
     lastEvents: [],
     currentDevice: null,
     wearDays: 90,
-    partCompareMode: "24h",
     diskFilter: "all",
     eventScope: "all",
     bpsTableOpen: false,
     iopsTableOpen: false,
     dailyIoTableOpen: false,
+    dailyIoTableHtml: "",
+    dailyIoGroupedHtml: "",
     wearTableOpen: false,
     sysLoadTableOpen: false,
     sysNetTableOpen: false,
-    thermalExpanded: false,
+    systemHistoryPeriod: "live",
+    systemHistoryRequest: 0,
+    systemHistoryLastFetch: 0,
+    systemHistoryShown: "",
+    containerTrafficRequest: 0,
+    containerTrafficLastFetch: 0,
+    containerTrafficShown: "",
     monthlyTableOpen: false,
     reportTab: "poster",
     posterTheme: "obsidian",
@@ -1233,7 +1281,7 @@
     const effectiveDevLevel = (d) => {
       if (isExt4EstDevice(d) && d.size_bytes > 0 && d.ext4_total_written_bytes > 0) {
         if (isExt4BreakerDevice(d)) return "warn";
-        if (!showEst) return "ok";
+        if (!showEst) return "unknown";
         const usedP = Math.min(100, Math.round((Number(d.ext4_total_written_bytes) / (Number(d.size_bytes) * state.enduranceFactor)) * 100));
         return usedP >= 80 ? "warn" : "ok";
       }
@@ -1241,7 +1289,7 @@
     };
 
     if (els.fleetSummaryPill) {
-      const counts = { ok: 0, warn: 0, crit: 0 };
+      const counts = { ok: 0, warn: 0, crit: 0, unknown: 0 };
       devices.forEach((d) => {
         const lvl = effectiveDevLevel(d);
         if (counts[lvl] != null) counts[lvl]++;
@@ -1249,7 +1297,7 @@
       if (!devices.length) {
         els.fleetSummaryPill.textContent = "未检测到系统盘";
       } else {
-        els.fleetSummaryPill.textContent = "共 " + devices.length + " 块 · 正常 " + counts.ok + " · 关注 " + counts.warn + " · 高危 " + counts.crit;
+        els.fleetSummaryPill.textContent = "共 " + devices.length + " 块 · 正常 " + counts.ok + " · 关注 " + counts.warn + " · 高危 " + counts.crit + (counts.unknown ? " · 待评估 " + counts.unknown : "");
       }
     }
 
@@ -1302,7 +1350,7 @@
           const prevDev = state.currentDevice;
           state.currentDevice = name;
           if (!state.dailyIoDevice || state.dailyIoDevice === prevDev) {
-            state.dailyIoDevice = name;
+            setDailyIoDevice(name);
           }
           state.isolatedSeries.bps = null;
           state.isolatedSeries.iops = null;
@@ -1318,27 +1366,6 @@
   }
 
   // ---------- Row 1: 4 大 Stat 面板 ----------
-
-  function miniAreaSparkSvg(vals, color) {
-    if (!vals || vals.length < 2) return "";
-    const w = 260;
-    const h = 30;
-    const max = Math.max(1, ...vals);
-    const stepX = w / (vals.length - 1);
-    const coords = vals.map((v, i) => [i * stepX, h - 3 - (Math.max(0, v) / max) * (h - 7)]);
-    const linePath = coords.map((c, i) => (i === 0 ? "M" : "L") + c[0].toFixed(1) + " " + c[1].toFixed(1)).join(" ");
-    const areaPath = linePath + " L " + w + " " + h + " L 0 " + h + " Z";
-    return (
-      '<svg viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true">' +
-        '<defs><linearGradient id="writeSparkGrad" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0%" stop-color="' + color + '" stop-opacity="0.20"></stop>' +
-          '<stop offset="100%" stop-color="' + color + '" stop-opacity="0.01"></stop>' +
-        "</linearGradient></defs>" +
-        '<path d="' + areaPath + '" fill="url(#writeSparkGrad)"></path>' +
-        '<path d="' + linePath + '" fill="none" stroke="' + color + '" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"></path>' +
-      "</svg>"
-    );
-  }
 
   function fmtBytesTotal(bytes) {
     if (bytes == null || Number.isNaN(bytes) || bytes < 0) return "—";
@@ -1384,7 +1411,7 @@
       usedPct = Math.min(100, Math.round((ext4Written / (sizeBytes * enduranceFactor)) * 100));
     }
     const remainPct = !isSmart && worstTyp === 11 ? 0 : (usedPct != null ? Math.max(0, 100 - usedPct) : null);
-    const remainFrac = remainPct != null ? remainPct / 100 : (!isSmart && dev.pre_eol_info === 1 ? 0.5 : null);
+    const remainFrac = remainPct != null ? remainPct / 100 : null;
 
     const calibratedTierBytes = !isSmart ? (Number(disk && disk.calibrated_tier_bytes) || 0) : 0;
     const totalWrittenBytes = Number(dev.total_written_bytes) || 0;
@@ -1564,8 +1591,8 @@
         adjLevel = (!isExt4Breaker && (ext4AgeDays >= 30 || conf === "high")) ? "ok" : "warn";
       } else if (hasMeasuredWindow) {
         level = (isExt4Breaker || (usedPct != null && usedPct >= 80)) ? "warn" : "ok";
-        timeText = "> 100 年";
-        adjText = "ext4 实测累计已写 " + fmtBytesTotal(ext4Written) + " · 当前写入极低，余量充沛";
+        timeText = "写入过低，暂不估算";
+        adjText = "ext4 实测累计已写 " + fmtBytesTotal(ext4Written) + " · 当前写入量不足以估算服役时长";
         adjLevel = isExt4Breaker ? "warn" : "ok";
       } else {
         isWarmup = true;
@@ -1621,7 +1648,7 @@
         adjText = "SMART 推算 ~" + tbwStr + " · 已连续监测 " + measuredTxt + " / 24 小时";
         adjLevel = "unknown";
       } else {
-        timeText = "> 100 年";
+        timeText = "写入过低，暂不估算";
         adjText = "SMART 实测校准 · 推算总耐写 ~" + tbwStr;
         adjLevel = "ok";
       }
@@ -1668,16 +1695,16 @@
         : (Math.max(1, Math.round(Math.max(trackedSecs, sampleWinSec) / 60)) + " 分钟");
       basisLabel = "本地基线积累中（满 24 小时解锁年限估算）";
       timeText = "监测满 24h 解锁";
-      level = baseLvl === "unknown" ? "ok" : baseLvl;
+      level = baseLvl;
       adjText = "已连续监测 " + measuredTxt + " / 24 小时 · 满 1 天后自动解锁，防短期突发写入拉偏";
       adjLevel = "unknown";
       instantHint = "瞬时负荷参考：当前实时写入 " + fmtBytesPerSec(instantBps) + "（短于 24 小时样本易受装机/系统更新影响，暂不外推年限）";
     } else if (stableDaily < 512) {
-      timeText = "> 100 年";
-      level = baseLvl === "unknown" ? "ok" : baseLvl;
+      timeText = "写入过低，暂不估算";
+      level = baseLvl;
       adjText = isSmart && usedPct != null && usedPct < 2 ? "损耗极低（已用 " + usedPct + "%）· 寿命余量充沛" : confLabel;
       adjLevel = "ok";
-      instantHint = "瞬时负荷参考：当前写入极低，寿命余量充沛";
+      instantHint = "瞬时负荷参考：当前写入量较低";
     } else {
       const days = remainBytes / stableDaily;
       timeText = fmtRemainDays(days);
@@ -1971,24 +1998,6 @@
     );
   }
 
-  function fmtDwpdCompact(dwpd) {
-    if (dwpd == null || !Number.isFinite(dwpd)) return "—";
-    if (dwpd < 1) {
-      const pct = dwpd * 100;
-      return (pct > 0 && pct < 0.1 ? pct.toFixed(2) : pct.toFixed(1)) + "%";
-    }
-    return dwpd.toFixed(2) + "×";
-  }
-
-  function dwpdToneAndLabel(dwpd) {
-    if (dwpd == null || !Number.isFinite(dwpd)) return { tone: "unknown", label: "待采样" };
-    if (dwpd >= 1) return { tone: "crit", label: "超整盘容量" };
-    if (dwpd >= 0.7) return { tone: "warn", label: "偏高负荷" };
-    if (dwpd >= 0.3) return { tone: "amber", label: "中高负荷" };
-    if (dwpd >= 0.1) return { tone: "ok", label: "温和负荷" };
-    return { tone: "ok", label: "极轻负荷" };
-  }
-
   function initCockpitTooltips() {
     const sec = document.getElementById("sec-cockpit");
     const tip = els.cockpitTip;
@@ -2125,7 +2134,7 @@
           objBadgeLevel = "crit";
           objHintText = "提示：你的照片与文件保存在独立硬盘存储池中，不会随系统盘直接丢失";
         } else if (isExt4Est) {
-          objLevel = isExt4Breaker ? "warn" : "ok";
+          objLevel = isExt4Breaker ? "warn" : "unknown";
           objKicker = isExt4Breaker ? "SMART 超时已自动熔断 · ext4 实测追踪" : "ext4 超级块实测写入追踪";
           objBigText = isExt4Breaker ? "探测已熔断" : "写入追踪中";
           objBadgeText = (isExt4Breaker ? "SMART 探测超时避让中" : "无 SMART 透传") + " · 建盘累计写入 " + fmtBytesTotal(dev.ext4_total_written_bytes) +
@@ -2360,32 +2369,13 @@
           ? "采样中"
           : ((disk || calc.usedHistDailyFallback || calc.usedExt4Daily) ? fmtBytesPerDay(calc.effectiveDailyBytes) : "—");
         if (calc.usedExt4Daily) {
-          els.lifespanRateVal.title = "基于 ext4 超级块建盘累计写入 " + fmtBytesTotal(dev.ext4_total_written_bytes) + " ÷ 建盘约 " + Math.round(dev.ext4_age_days || 0) + " 天";
+          els.lifespanRateVal.title = "各 ext4 分区按自身累计写入和建盘时长折算日均，再将日均相加";
         } else if (calc.usedHistDailyFallback) {
           els.lifespanRateVal.title = "基于 SMART 累计写入 " + fmtBytesTotal(dev.total_written_bytes) + " ÷ 已通电 " + fmtHoursAsAge(dev.power_on_hours);
         } else if (disk && (disk.avg_daily_bytes_7d > 0 || disk.avg_daily_bytes_30d > 0)) {
           els.lifespanRateVal.title = "近 7 天日均 " + fmtBytesPerDay(disk.avg_daily_bytes_7d) + " · 近 30 天日均 " + fmtBytesPerDay(disk.avg_daily_bytes_30d);
         } else {
           els.lifespanRateVal.title = "";
-        }
-      }
-
-      if (els.lifespanTodayLabel) {
-        els.lifespanTodayLabel.textContent = (!showBudgetBar && showEst && dev.ext4_total_written_bytes > 0)
-          ? "建盘累计 / 今日写入"
-          : "今日已写 / 实时速度";
-      }
-      if (els.lifespanInstantVs24h) {
-        const tdParts = fmtBytesParts(calc.todayWritten);
-        if (!showBudgetBar && showEst && dev.ext4_total_written_bytes > 0) {
-          const extStr = fmtBytesTotal(dev.ext4_total_written_bytes);
-          els.lifespanInstantVs24h.textContent = extStr + (disk ? " · 今日 " + tdParts.num + " " + tdParts.unit : "");
-          els.lifespanInstantVs24h.title = "ext4 超级块跨重启累计 " + extStr + (dev.ext4_age_days >= 1 ? "（建盘约 " + Math.round(dev.ext4_age_days) + " 天）" : "");
-        } else {
-          els.lifespanInstantVs24h.textContent = disk
-            ? tdParts.num + " " + tdParts.unit + " · " + fmtBytesPerSec(disk.write_bytes_per_sec)
-            : "—";
-          els.lifespanInstantVs24h.title = disk ? ("今日自然日累计写入 " + tdParts.num + " " + tdParts.unit + " · 当前实时写入 " + fmtBytesPerSec(disk.write_bytes_per_sec)) : "";
         }
       }
 
@@ -2726,7 +2716,6 @@
       if (els.calmContextBanner) els.calmContextBanner.hidden = true;
       if (els.lifespanBudgetBox) els.lifespanBudgetBox.hidden = true;
       if (els.lifespanRateLabel) els.lifespanRateLabel.textContent = "长期稳定日均写入";
-      if (els.lifespanTodayLabel) els.lifespanTodayLabel.textContent = "今日已写 / 实时速度";
       if (els.lifespanBudgetLabel) els.lifespanBudgetLabel.textContent = showEstEmpty ? "介质规格 / 额度" : "参考颗粒与容量";
       if (els.lifespanDevTag) els.lifespanDevTag.textContent = "未发现设备";
       if (els.lifespanRingHost) setHtmlIfChanged(els.lifespanRingHost, lifespanRingSvg(null, "unknown", false, true));
@@ -2743,10 +2732,6 @@
       if (els.lifespanRateVal) {
         els.lifespanRateVal.textContent = "—";
         els.lifespanRateVal.title = "";
-      }
-      if (els.lifespanInstantVs24h) {
-        els.lifespanInstantVs24h.textContent = "—";
-        els.lifespanInstantVs24h.title = "";
       }
       if (els.lifespanBudgetVal) {
         els.lifespanBudgetVal.textContent = "—";
@@ -2771,87 +2756,8 @@
       if (els.regEolHost) setHtmlIfChanged(els.regEolHost, renderPreEolTray(0, "—", 0));
     }
 
-    // 右侧下卡：统一系统盘写入遥测与日写负荷（与左侧 ext4/24h 口径严格对齐）
-    if (disk) {
-      const parts24 = fmtMiBParts(disk.write_mib_24h);
-      if (els.statWrite24Val) els.statWrite24Val.textContent = parts24.num;
-      if (els.statWrite24Unit) els.statWrite24Unit.textContent = parts24.unit;
-      const winSec = Number(disk.sample_window_seconds) || 0;
-      const isShortWin = winSec > 0 && winSec < 20 * 3600;
-      if (els.statWrite24Title) {
-        els.statWrite24Title.textContent = isShortWin ? "已监测累计写入" : "近 24 小时写入量";
-      }
-      if (els.partMode24hBtn) {
-        els.partMode24hBtn.textContent = isShortWin ? "已测写入" : "24h 写入";
-      }
-      let winLabel = "完整 24h";
-      if (winSec > 0 && winSec < 23 * 3600) {
-        if (winSec < 60) winLabel = "已录 " + Math.max(1, Math.round(winSec)) + "秒";
-        else if (winSec < 3600) winLabel = "已录 " + Math.round(winSec / 60) + "分";
-        else winLabel = "已录 " + (winSec / 3600).toFixed(1) + "h";
-      } else if (winSec <= 0) {
-        winLabel = "刚启动";
-      }
-      if (els.statWriteRateHint) {
-        els.statWriteRateHint.textContent = winLabel + " · " + fmtBytesPerSec(disk.write_bytes_per_sec) + " · " + fmtIops(disk.iops);
-      }
-      if (els.statWriteSpark) {
-        els.statWriteSpark.innerHTML = miniAreaSparkSvg((disk.series || []).map((p) => Number(p.bps) || 0), "var(--spark-stroke)");
-      }
-
-      const localDwpd = disk.dwpd_24h;
-      const ext4DailyAvg = Number(dev && dev.ext4_daily_avg_bytes) || 0;
-      const ext4Dwpd = (dev && ext4DailyAvg > 0 && Number(dev.size_bytes) > 0)
-        ? (ext4DailyAvg / Number(dev.size_bytes))
-        : null;
-      const useExt4Primary = Boolean(isShortWin && ext4Dwpd != null);
-      const shownDwpd = useExt4Primary ? ext4Dwpd : localDwpd;
-      const dMeta = dwpdToneAndLabel(shownDwpd);
-
-      if (els.statDwpdBadge) {
-        els.statDwpdBadge.textContent = dMeta.label;
-        els.statDwpdBadge.className = "diag-pill sm " + dMeta.tone;
-      }
-      if (els.statDwpdVal) {
-        els.statDwpdVal.textContent = fmtDwpdCompact(shownDwpd);
-        els.statDwpdVal.className = "telemetry-dwpd-val " + dMeta.tone;
-      }
-      if (els.statDwpdSub) {
-        if (shownDwpd == null) {
-          els.statDwpdSub.textContent = winSec < 60 && dev && Number(dev.size_bytes) > 0
-            ? "采样建立基线中（满 1 分钟计算）"
-            : "容量未知";
-          els.statDwpdSub.title = "";
-        } else if (useExt4Primary) {
-          const localPart = localDwpd != null ? (" · 实时折算 " + fmtDwpdCompact(localDwpd)) : " · 本地基线建立中";
-          els.statDwpdSub.textContent = "建盘日均 " + ext4Dwpd.toFixed(2) + "×/天" + localPart;
-          els.statDwpdSub.title = "基于主力 ext4 分区建盘日均写入 ÷ 系统盘总容量；本地采样满 24h 后自动切换为 24h 实测负荷";
-        } else {
-          const extPart = ext4Dwpd != null ? (" · 建盘日均 " + fmtDwpdCompact(ext4Dwpd)) : "";
-          const basisStr = disk.dwpd_extrapolated ? "短窗折算日均" : "近 24h 实测";
-          els.statDwpdSub.textContent = basisStr + " " + shownDwpd.toFixed(2) + "×/天" + extPart;
-          els.statDwpdSub.title = "DWPD（每日全盘写入倍数）：" + shownDwpd.toFixed(3) + "×";
-        }
-      }
-    } else {
-      if (els.statWrite24Title) els.statWrite24Title.textContent = "近 24 小时写入量";
-      if (els.statWrite24Val) els.statWrite24Val.textContent = "—";
-      if (els.statWrite24Unit) els.statWrite24Unit.textContent = "";
-      if (els.statWriteRateHint) els.statWriteRateHint.textContent = "等待 /proc";
-      if (els.statWriteSpark) els.statWriteSpark.innerHTML = "";
-      if (els.statDwpdBadge) {
-        els.statDwpdBadge.textContent = "待采样";
-        els.statDwpdBadge.className = "diag-pill sm unknown";
-      }
-      if (els.statDwpdVal) {
-        els.statDwpdVal.textContent = "—";
-        els.statDwpdVal.className = "telemetry-dwpd-val unknown";
-      }
-      if (els.statDwpdSub) {
-        els.statDwpdSub.textContent = "等待 /proc/diskstats";
-        els.statDwpdSub.title = "";
-      }
-    }
+    els.lifespanWriteLabel.textContent = systemDiskWriteLabel(dev);
+    els.showSystemWrite.hidden = !dev;
   }
 
   // ---------- Row 2: 多系列面积折线图 + Grafana 风格 Last/Mean/Max 统计表 ----------
@@ -2896,6 +2802,7 @@
   function fmtAxisTick(v, unitType) {
     if (unitType === "tier") return String(Math.round(v));
     if (unitType === "pct") return Math.round(v) + "%";
+    if (unitType === "bytes") return fmtBytesTotal(v);
     if (unitType === "iops") {
       if (v === 0) return "0";
       return v >= 100 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, "");
@@ -2911,6 +2818,7 @@
     if (v == null || Number.isNaN(v)) return "—";
     if (unitType === "tier") return "第 " + v + " 档";
     if (unitType === "pct") return v.toFixed(1) + "%";
+    if (unitType === "bytes") return fmtBytesTotal(v);
     if (unitType === "iops") return v.toFixed(1) + " 次/秒";
     return fmtBytesPerSec(v);
   }
@@ -2919,10 +2827,12 @@
     const { key, chartHost, legendHost, tableWrap, series, unitType, windowBadge, badgeText, thresholds, yFixedMax, ariaLabel } = opts;
     if (!chartHost) return;
 
-    const validSeries = (series || []).filter((s) => s.points && s.points.length >= 2);
+    const validSeries = (series || []).filter((s) => s.points && (
+      opts.allowGaps ? s.points.some((p) => Number.isFinite(p.val)) : s.points.length >= 2
+    ));
     if (!validSeries.length) {
       dismissTooltipIfIn(chartHost);
-      chartHost.innerHTML = '<div class="empty-inline">等待更多采样点生成趋势曲线…</div>';
+      chartHost.innerHTML = '<div class="empty-inline">' + escapeHtml(opts.emptyText || "等待更多采样点生成趋势曲线…") + '</div>';
       if (legendHost) legendHost.innerHTML = "";
       if (tableWrap) tableWrap.innerHTML = "";
       if (windowBadge) windowBadge.textContent = "等待数据";
@@ -2945,7 +2855,8 @@
     }
 
     const isCompact = Boolean(opts.compact);
-    const W = isCompact ? 460 : 640;
+    const chartWidth = Math.round(chartHost.clientWidth || 0);
+    const W = opts.allowGaps && chartWidth ? Math.max(260, Math.min(640, chartWidth)) : isCompact ? 460 : 640;
     const H = isCompact ? 188 : 206;
     const padL = unitType === "tier" ? 36 : unitType === "pct" ? 44 : (isCompact ? 58 : 64);
     const padR = 14;
@@ -2967,14 +2878,21 @@
       gridSvg += '<text class="chart-tick" x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end">' + escapeHtml(fmtAxisTick(val, unitType)) + "</text>";
     });
 
+    const times = opts.timeScale && opts.timeScale.map((value) => new Date(value).getTime());
+    const positions = times && times[1] > times[0] ? basePts.map((point) => {
+      const ratio = (new Date(point.t).getTime() - times[0]) / (times[1] - times[0]);
+      return padL + Math.max(0, Math.min(1, ratio)) * plotW;
+    }) : null;
+    const xAt = (i, count) => positions ? positions[i] : padL + i / Math.max(1, count - 1) * plotW;
+
     // 垂直时间网格线
     const isDateAxis = unitType === "tier" || opts.xFormat === "date";
     const spanMs = n >= 2 ? Math.abs(new Date(basePts[n - 1].t).getTime() - new Date(basePts[0].t).getTime()) : 0;
-    const xTickCount = Math.min(isCompact ? 4 : 6, n);
+    const xTickCount = Math.min(isCompact || W < 420 ? 4 : 6, n);
     let lastTickLbl = "";
     for (let i = 0; i < xTickCount; i++) {
       const idx = Math.round((i / Math.max(1, xTickCount - 1)) * (n - 1));
-      const x = padL + (idx / Math.max(1, n - 1)) * plotW;
+      const x = xAt(idx, n);
       gridSvg += '<line class="chart-gridline" x1="' + x.toFixed(1) + '" y1="' + padT + '" x2="' + x.toFixed(1) + '" y2="' + (padT + plotH) + '"/>';
       let lbl = "";
       if (isDateAxis) {
@@ -3005,10 +2923,23 @@
     drawSeries.forEach((s) => {
       const len = s.points.length;
       const coords = s.points.map((p, i) => {
-        const x = padL + (i / Math.max(1, len - 1)) * plotW;
+        if (opts.allowGaps && !Number.isFinite(p.val)) return null;
+        const x = xAt(i, len);
         const y = padT + plotH * (1 - Math.min(1, Math.max(0, p.val / yMax)));
         return [x, y];
       });
+      if (opts.allowGaps) {
+        // Leave each unobserved bucket as a gap and mark isolated observations.
+        const dLine = coords.map((coord, i) => coord
+          ? (coords[i - 1] ? "L" : "M") + coord[0].toFixed(1) + " " + coord[1].toFixed(1) : "").join(" ");
+        pathsSvg += '<path d="' + dLine + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        coords.forEach((coord, i) => {
+          if (coord && !coords[i - 1] && !coords[i + 1]) {
+            pathsSvg += '<circle cx="' + coord[0].toFixed(1) + '" cy="' + coord[1].toFixed(1) + '" r="3" fill="' + s.color + '"/>';
+          }
+        });
+        return;
+      }
       const dLine = coords.map((c, i) => (i === 0 ? "M" : "L") + c[0].toFixed(1) + " " + c[1].toFixed(1)).join(" ");
       const dArea = dLine + " L " + (padL + plotW).toFixed(1) + " " + (padT + plotH).toFixed(1) + " L " + padL + " " + (padT + plotH).toFixed(1) + " Z";
       pathsSvg += '<path d="' + dArea + '" fill="' + s.color + '" opacity="' + (s.isPrimary ? "0.14" : "0.09") + '"></path>';
@@ -3031,14 +2962,15 @@
         "</svg>" +
       "</div>";
 
+    const measuredStats = (points) => {
+      const values = points.map((point) => point.val).filter(Number.isFinite);
+      return { last: points.at(-1)?.val, mean: values.reduce((sum, value) => sum + value, 0) / values.length, max: Math.max(...values) };
+    };
+
     // Grafana 风格 Legend Table：Name | Last | Mean | Max
     if (legendHost) {
       const rowsHtml = validSeries.map((s) => {
-        const vals = s.points.map((p) => p.val);
-        const last = vals[vals.length - 1];
-        const sum = vals.reduce((a, b) => a + b, 0);
-        const mean = sum / vals.length;
-        const max = Math.max(...vals);
+        const { last, mean, max } = measuredStats(s.points);
         const dimmed = isolatedName && isolatedName !== s.name ? " is-dimmed" : "";
         return (
           '<tr class="legend-row' + dimmed + '" data-series-name="' + escapeHtml(s.name) + '" tabindex="0" role="button" aria-pressed="' + String(isolatedName === s.name) + '" title="点击单独高亮或恢复全部曲线">' +
@@ -3078,10 +3010,7 @@
       tableWrap.innerHTML =
         '<table class="data-table"><thead><tr><th>序列</th><th>最新</th><th>均值</th><th>峰值</th></tr></thead><tbody>' +
         validSeries.map((s) => {
-          const vals = s.points.map((p) => p.val);
-          const last = vals[vals.length - 1];
-          const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-          const max = Math.max(...vals);
+          const { last, mean, max } = measuredStats(s.points);
           const meanStr = unitType === "tier" ? mean.toFixed(1) + " 档" : fmtSeriesVal(mean, unitType);
           return "<tr><td>" + escapeHtml(s.name) + "</td><td>" + escapeHtml(fmtSeriesVal(last, unitType)) + "</td><td>" + escapeHtml(meanStr) + "</td><td>" + escapeHtml(fmtSeriesVal(max, unitType)) + "</td></tr>";
         }).join("") +
@@ -3100,7 +3029,7 @@
     const renderAt = (idx, clientX, clientY) => {
       const clamped = Math.max(0, Math.min(n - 1, idx));
       keyIdx = clamped;
-      const x = padL + (clamped / Math.max(1, n - 1)) * plotW;
+      const x = xAt(clamped, n);
       line.setAttribute("x1", x.toFixed(1));
       line.setAttribute("x2", x.toFixed(1));
       line.setAttribute("visibility", "visible");
@@ -3109,9 +3038,11 @@
       let ttRows = "";
       drawSeries.forEach((s) => {
         const pt = s.points[Math.min(clamped, s.points.length - 1)];
-        const val = pt ? pt.val : 0;
-        const y = padT + plotH * (1 - Math.min(1, Math.max(0, val / yMax)));
-        dotsHtml += '<circle class="chart-focus-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.8" stroke="' + s.color + '"></circle>';
+        const val = pt ? pt.val : null;
+        if (Number.isFinite(val)) {
+          const y = padT + plotH * (1 - Math.min(1, Math.max(0, val / yMax)));
+          dotsHtml += '<circle class="chart-focus-ring" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.8" stroke="' + s.color + '"/>';
+        }
         ttRows +=
           '<div class="tt-row">' +
             '<span class="tt-key"><span class="tt-swatch" style="background:' + s.color + '"></span>' + escapeHtml(s.name) + "</span>" +
@@ -3120,7 +3051,9 @@
       });
       dots.innerHTML = dotsHtml;
 
-      const tStr = isDateAxis ? fmtDateTime(basePts[clamped].t) : fmtClock(basePts[clamped].t);
+      const point = basePts[clamped];
+      const tStr = point.end ? fmtDateTime(point.t) + " – " + fmtDateTime(point.end)
+        : isDateAxis ? fmtDateTime(point.t) : fmtClock(point.t);
       const html = '<div class="tt-head">' + escapeHtml(tStr || "#" + (clamped + 1)) + "</div>" + ttRows;
       if (clientX != null && clientY != null) showTooltip(clientX, clientY, html, chartHost);
       else {
@@ -3140,7 +3073,9 @@
       const r = svgEl.getBoundingClientRect();
       const svgX = ((e.clientX - r.left) / r.width) * W;
       const ratio = Math.max(0, Math.min(1, (svgX - padL) / plotW));
-      const idx = Math.round(ratio * (n - 1));
+      const idx = positions ? positions.reduce((best, x, i) =>
+        Math.abs(x - svgX) < Math.abs(positions[best] - svgX) ? i : best, 0
+      ) : Math.round(ratio * (n - 1));
       state.activeHoverChart = { key, idx, clientX: e.clientX, clientY: e.clientY };
       renderAt(idx, e.clientX, e.clientY);
     });
@@ -3184,7 +3119,7 @@
     }
   }
 
-  function renderDiskIOChartsAndPartitions() {
+  function renderRealtimeDiskCharts() {
     const group = getActiveDiskGroup();
     if (!group) {
       if (els.bpsChartHost) els.bpsChartHost.innerHTML = '<div class="empty-inline">暂无写入数据（需只读挂载主机 /proc）</div>';
@@ -3237,219 +3172,350 @@
         ariaLabel: d.device + " 写入 IOPS 多系列曲线",
       });
     }
-
-    // 分区横向对比条（24h 写入量 / 当前速率 / 历史累计 ext4 超级块）
-    if (els.partCompareHost) {
-      const activeDev = getActiveDevice();
-      const ext4Parts = (activeDev && activeDev.ext4_partitions) || [];
-      const mode = state.partCompareMode || "24h";
-      if (mode === "ext4") {
-        if (!ext4Parts.length) {
-          if (els.partTopHint) els.partTopHint.textContent = "该系统盘未检测到 ext4 分区或内核未暴露 /sys/fs/ext4";
-          els.partCompareHost.innerHTML = '<div class="empty-inline">当前系统盘暂无 ext4 历史累计写入数据，可切换「24h 写入」查看实时分区统计</div>';
-        } else {
-          const totalBytes = ext4Parts.reduce((a, b) => a + (Number(b.lifetime_bytes) || 0), 0);
-          const maxBytes = Math.max(1, ...ext4Parts.map((p) => Number(p.lifetime_bytes) || 0));
-          const top = ext4Parts[0];
-          const topMp = top.mount_point || top.device;
-          const agePart = activeDev && activeDev.ext4_age_days >= 1
-            ? '<span title="取自主力 ext4 分区超级块 s_mkfs_time（分区格式化或出厂系统镜像构建时间，可能早于设备购买/激活日期）">分区建盘约 <strong>' + Math.round(activeDev.ext4_age_days) + " 天</strong></span>累计写入 <strong>" + escapeHtml(fmtBytesTotal(totalBytes)) + "</strong>" +
-              (activeDev.ext4_daily_avg_bytes > 0 ? "（折算日均 " + escapeHtml(fmtBytesPerDay(activeDev.ext4_daily_avg_bytes)) + "）" : "")
-            : "ext4 跨重启累计写入 <strong>" + escapeHtml(fmtBytesTotal(totalBytes)) + "</strong>";
-          if (els.partTopHint) {
-            els.partTopHint.innerHTML = agePart + " · 主力 <strong>" + escapeHtml(topMp) + "</strong> 占 <strong>" + Number(top.share_percent || 0).toFixed(1) + "%</strong>";
-          }
-          els.partCompareHost.innerHTML = ext4Parts.map((ep) => {
-            const val = Number(ep.lifetime_bytes) || 0;
-            const pct = val > 0 ? Math.max(2, (val / maxBytes) * 100) : 0;
-            const share = Number(ep.share_percent) || (totalBytes > 0 ? (val * 100 / totalBytes) : 0);
-            const cls = share >= 60 && val > 0 ? "warn" : "";
-            const shortDev = String(ep.device || "").replace(/（演示数据）$/, "");
-            const primaryLabel = ep.mount_point || shortDev;
-            const subChip = ep.mount_point ? '<span class="part-dev-chip">' + escapeHtml(shortDev) + "</span>" : "";
-            const shareTxt = val > 0 ? '<span class="part-share-txt">' + share.toFixed(1) + "%</span>" : "";
-            return (
-              '<div class="part-bar-card">' +
-                '<div class="part-bar-head">' +
-                  '<div class="part-bar-meta">' +
-                    '<span class="part-bar-primary" title="' + escapeHtml(ep.mount_point || ep.device) + '">' + escapeHtml(primaryLabel) + "</span>" +
-                    subChip +
-                    shareTxt +
-                  "</div>" +
-                  '<span class="part-bar-val ' + (val <= 0 ? "zero" : cls) + '" title="占系统盘历史累计总写入 ' + share.toFixed(1) + '%">' + escapeHtml(fmtBytesTotal(val)) + "</span>" +
-                "</div>" +
-                '<span class="part-bar-track"><span class="part-bar-fill ' + cls + '" style="width:' + pct.toFixed(1) + '%"></span></span>' +
-              "</div>"
-            );
-          }).join("");
-        }
-      } else if (!group) {
-        if (els.partTopHint) els.partTopHint.textContent = "等待读取系统盘实时 I/O（/proc/diskstats）" + (ext4Parts.length ? " · 可切「历史累计」查看 ext4 总账" : "");
-        els.partCompareHost.innerHTML = '<div class="empty-inline">暂无实时分区对比数据</div>';
-      } else {
-        const parts = group.parts;
-        if (!parts.length) {
-          if (els.partTopHint) els.partTopHint.textContent = "未识别到独立分区写入记录";
-          els.partCompareHost.innerHTML = '<div class="empty-inline">该设备未发现独立分区记录</div>';
-        } else {
-          const is24h = mode === "24h";
-          const vals = parts.map((p) => (is24h ? Number(p.write_mib_24h) || 0 : Number(p.write_bytes_per_sec) || 0));
-          const total = vals.reduce((a, b) => a + b, 0);
-          const maxVal = Math.max(0.0001, ...vals);
-          const topIdx = vals.indexOf(Math.max(...vals));
-          const topPart = parts[topIdx];
-          const topShare = total > 0 ? Math.round((vals[topIdx] / total) * 100) : 0;
-
-          if (els.partTopHint) {
-            const mp = topPart && topPart.mount_point ? "（挂载 " + escapeHtml(topPart.mount_point) + "）" : "";
-            const extHint = ext4Parts.length ? " · 可切「历史累计」看跨重启总账" : "";
-            const topShort = topPart ? String(topPart.device || "").replace(/（演示数据）$/, "") : "";
-            els.partTopHint.innerHTML = topPart && total > 0
-              ? "热点分区 <strong>" + escapeHtml(topShort) + "</strong>" + mp + " 占比 <strong>" + topShare + "%</strong>" + extHint
-              : "各分区当前暂无明显持续写入" + extHint;
-          }
-
-          els.partCompareHost.innerHTML = parts.map((p, idx) => {
-            const val = vals[idx];
-            const pct = val > 0 ? Math.max(2, (val / maxVal) * 100) : 0;
-            const labelStr = is24h ? fmtMiB(val) : fmtBytesPerSec(val);
-            const share = total > 0 ? Math.round((val / total) * 100) : 0;
-            const cls = share >= 60 && val > 0 ? "warn" : "";
-            const shortDev = String(p.device || "").replace(/（演示数据）$/, "");
-            const primaryLabel = p.mount_point || shortDev;
-            const subChip = p.mount_point ? '<span class="part-dev-chip">' + escapeHtml(shortDev) + "</span>" : "";
-            const shareTxt = val > 0 && total > 0 ? '<span class="part-share-txt">' + share + "%</span>" : "";
-            return (
-              '<div class="part-bar-card">' +
-                '<div class="part-bar-head">' +
-                  '<div class="part-bar-meta">' +
-                    '<span class="part-bar-primary" title="' + escapeHtml(p.mount_point || p.device) + '">' + escapeHtml(primaryLabel) + "</span>" +
-                    subChip +
-                    shareTxt +
-                  "</div>" +
-                  '<span class="part-bar-val ' + (val <= 0 ? "zero" : cls) + '">' + escapeHtml(labelStr) + "</span>" +
-                "</div>" +
-                '<span class="part-bar-track"><span class="part-bar-fill ' + cls + '" style="width:' + pct.toFixed(1) + '%"></span></span>' +
-              "</div>"
-            );
-          }).join("");
-        }
-      }
-    }
   }
 
   // ---------- Row 2.5: 长期每日写入柱状图（30/90/180/365 天 + 支持系统盘与物理盘） + 写入排行 Top 10 ----------
 
+  function diskDeviceName(device) {
+    return (device || "").replace(/^\/dev\//, "");
+  }
+
+  function systemDiskWriteLabel(device) {
+    const kind = device?.kind;
+    const legacyEmmc = device && !kind && /^mmcblk\d+(?:$|（)/.test(diskDeviceName(device.name));
+    return legacyEmmc || ["emmc", "emmc_nvme_bridge", "emmc_sata_bridge"].includes(kind)
+      ? "eMMC 系统盘写入"
+      : "系统盘写入";
+  }
+
+  function setDailyIoDevice(device) {
+    const options = Array.from(els.dailyIoDeviceSelect.options);
+    const target = options.find((option) => diskDeviceName(option.value) === diskDeviceName(device))?.value || "";
+    els.dailyIoDeviceSelect.value = target;
+    if (state.dailyIoDevice === target) return false;
+    state.dailyIoDevice = target;
+    loadWriteWindow(true);
+    return true;
+  }
+
   function syncDailyIoDeviceOptions() {
     const sel = els.dailyIoDeviceSelect;
-    if (!sel) return;
-    const opts = [];
-    const seen = new Set();
+    const opts = new Map();
     (state.devices || []).forEach((d) => {
       const cleanName = d.name.replace(/（演示数据）$/, " (演示)");
       const roleSuffix = d.role ? " (" + d.role + ")" : "";
-      opts.push({ value: d.name, label: "系统盘 · " + cleanName + roleSuffix });
-      seen.add(d.name);
+      opts.set(diskDeviceName(d.name), { value: d.name, label: "系统盘 · " + cleanName + roleSuffix });
     });
     ((state.system && state.system.disks) || []).forEach((d) => {
-      const short = (d.device || "").replace(/^\/dev\//, "");
-      if (short && !seen.has(short)) {
+      const short = diskDeviceName(d.device);
+      if (short && !opts.has(short)) {
         const shortKind = (d.kind || "硬盘").replace("NVMe SSD", "NVMe").replace("SATA SSD", "SSD");
-        opts.push({ value: short, label: shortKind + " · " + short });
-        seen.add(short);
+        opts.set(short, { value: short, label: shortKind + " · " + short });
       }
     });
-    const sig = opts.map((o) => o.value).join("|");
+    const items = Array.from(opts.values());
+    const sig = JSON.stringify(items);
     if (sel.getAttribute("data-sig") !== sig) {
       sel.setAttribute("data-sig", sig);
-      sel.innerHTML = opts.map((o) => '<option value="' + escapeHtml(o.value) + '">' + escapeHtml(o.label) + "</option>").join("");
+      sel.innerHTML = items.map((o) => '<option value="' + escapeHtml(o.value) + '">' + escapeHtml(o.label) + "</option>").join("");
     }
-    const desired = state.dailyIoDevice && opts.some((o) => o.value === state.dailyIoDevice)
-      ? state.dailyIoDevice
-      : (state.currentDevice || (opts[0] && opts[0].value) || "");
-    if (desired) {
-      state.dailyIoDevice = desired;
-      sel.value = desired;
-    } else {
-      state.dailyIoDevice = "";
+    const desired = opts.get(diskDeviceName(state.dailyIoDevice)) || opts.get(diskDeviceName(state.currentDevice)) || items[0];
+    return setDailyIoDevice(desired?.value || "");
+  }
+
+  function syncWritePeriodButtons() {
+    document.querySelectorAll("[data-write-period]").forEach((button) => {
+      const period = button.closest("#writersCard") ? state.writersPeriod : state.writePeriod;
+      button.setAttribute("aria-pressed", String(button.dataset.writePeriod === period));
+    });
+  }
+
+  function setWritePeriod(period) {
+    if (state.writePeriod !== period) {
+      state.writePeriod = period;
+      loadWriteWindow(true);
     }
+    if (state.writersPeriod !== period) setWritersPeriod(period);
+    syncWritePeriodButtons();
+  }
+
+  function loadWriteWindow(reset = false) {
+    if (reset) {
+      state.writeWindowAbort?.abort();
+      state.writeWindowAbort = null;
+      state.writeWindow = null;
+      state.writeWindowStatus = state.dailyIoDevice ? "正在读取所选磁盘的写入记录…" : "等待选择磁盘";
+      state.writeWindowLastFetch = 0;
+      renderWriteWindow();
+    }
+    const device = state.dailyIoDevice;
+    const period = state.writePeriod;
+    const refreshAfter = period === "live" ? 3000 : 30000;
+    if (!device || state.writeWindowAbort || Date.now() - state.writeWindowLastFetch < refreshAfter ||
+        document.body.classList.contains("auth-locked")) return;
+
+    const request = new AbortController();
+    state.writeWindowAbort = request;
+    state.writeWindowLastFetch = Date.now();
+    const params = new URLSearchParams({ device, period });
+    return fetch("/api/write-window?" + params, { cache: "no-store", signal: request.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then((report) => {
+        if (state.writeWindowAbort !== request) return;
+        if (report.device !== device || report.period !== period || !report.disk) throw new Error("统计范围不匹配");
+        state.writeWindow = report;
+        state.writeWindowStatus = "";
+        renderWriteWindow();
+      })
+      .catch(() => {
+        if (state.writeWindowAbort !== request) return;
+        state.writeWindow = null;
+        state.writeWindowStatus = "写入记录读取失败，稍后自动重试";
+        renderWriteWindow();
+      })
+      .finally(() => {
+        if (state.writeWindowAbort === request) state.writeWindowAbort = null;
+      });
+  }
+
+  function writeCoverage(seconds) {
+    if (!(seconds > 0)) return "无有效采样";
+    return "已测 " + (seconds < 60 ? Math.max(1, Math.round(seconds)) + " 秒" : formatHistoryCoverage(seconds));
+  }
+
+  function measuredWriteValue(metric, live) {
+    if (!(metric?.tracked_seconds > 0)) return null;
+    const value = live ? metric.write_bps : metric.written_bytes;
+    return Number.isFinite(value) && value >= 0 && (!live || metric.rate_available !== false) ? value : null;
+  }
+
+  function writeWindowTime(timestamp) {
+    return String(timestamp).slice(0, 19).replace("T", " ");
+  }
+
+  function renderWritePartitions(report, live, status) {
+    const device = state.dailyIoDevice;
+    const deviceLabel = diskDeviceName(device);
+    els.partitionWriteDevice.textContent = deviceLabel || "—";
+    const rows = (report?.partitions || []).map((part) => ({ part, value: measuredWriteValue(part, live) }));
+    rows.sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+    const total = rows.reduce((sum, row) => sum + (row.value ?? 0), 0);
+    const allMeasured = rows.every((row) => row.value !== null);
+    const shares = report?.partition_comparable && allMeasured && total > 0;
+    const anyMeasured = rows.some((row) => row.value !== null);
+    const mountNote = "挂载点为当前路径标签。";
+    els.partTopHint.textContent = status || (!rows.length ? "所选磁盘暂无可显示的分区。" :
+      shares ? "百分比以同期已测分区写入合计为分母。" + mountNote :
+      !anyMeasured ? "所选周期暂无有效分区采样。" :
+      allMeasured && total === 0 ? "各分区已测写入量均为零。" + mountNote :
+      "分区采样覆盖或计数范围不一致，暂不计算占比。" + mountNote);
+    setHtmlIfChanged(els.partCompareHost, rows.map(({ part, value }) => {
+      const share = shares ? 100 * value / total : null;
+      const ratio = share === null ? "" : share > 0 && share < 0.1 ? "<0.1%" : share.toFixed(1).replace(/\.0$/, "") + "%";
+      const amount = value === null ? "—" : live ? fmtBytesPerSec(value) : fmtBytesTotal(value);
+      return '<div class="part-bar-card"><div class="part-bar-head"><div class="part-bar-meta">' +
+        '<span class="part-bar-primary">' + escapeHtml(part.device) + '</span>' +
+        (part.mount_point ? '<span class="part-dev-chip" title="当前挂载点">' + escapeHtml(part.mount_point) + '</span>' : '') +
+        (ratio ? '<span class="part-share-txt">' + escapeHtml(ratio) + '</span>' : '') +
+        '</div><span class="part-bar-val' + (value > 0 ? ' ok' : ' zero') + '">' + escapeHtml(amount) + '</span></div>' +
+        (shares ? '<span class="part-bar-track" aria-hidden="true"><span class="part-bar-fill ok" style="width:' + share.toFixed(3) + '%"></span></span>' : '') +
+        '<span class="mini muted">' + escapeHtml(writeCoverage(part.tracked_seconds)) + '</span></div>';
+    }).join(""));
+
+    const matchedDisk = (state.devices || []).find((disk) => diskDeviceName(disk.name) === deviceLabel);
+    const ext4 = (report ? matchedDisk?.ext4_partitions || [] : []).filter((part) => Number.isFinite(part.lifetime_bytes));
+    els.partitionExt4Details.hidden = !ext4.length;
+    setHtmlIfChanged(els.partitionExt4Table, ext4.length ? telemetryTable("ext4 分区建盘累计",
+      ["分区", "当前挂载点", "建盘累计写入"], ext4.map((part) => [part.device, part.mount_point || "—", fmtBytesTotal(part.lifetime_bytes)])) : "");
+  }
+
+  function renderWriteWindow() {
+    const period = state.writePeriod;
+    const report = state.writeWindow;
+    const live = period === "live";
+    const status = state.writeWindowStatus;
+    const device = diskDeviceName(state.dailyIoDevice);
+    const metric = report?.disk;
+    const heading = live ? "最近采样速率" : SYSTEM_PERIOD_LABELS[period] + "已测写入";
+    const value = measuredWriteValue(metric, live);
+    const parts = fmtBytesParts(value);
+    const [number, unit = ""] = live ? fmtBytesPerSec(value).split(" ") : [parts.num, parts.unit];
+    const span = (Date.parse(report?.ended_at) - Date.parse(report?.started_at)) / 1000;
+    const observed = metric?.tracked_seconds || 0;
+    const coverageRatio = !live && span > 0 && observed > 0 ? Math.min(100, 100 * observed / span) : null;
+    const coverage = status || writeCoverage(observed) + (coverageRatio === null ? "" :
+      " · 覆盖 " + (coverageRatio < 1 ? "不足 1%" : Math.floor(coverageRatio) + "%"));
+    const rate = measuredWriteValue(metric, true);
+    const bytes = measuredWriteValue(metric, false);
+    const hasBounds = Boolean(report?.started_at && report?.ended_at);
+    const timezone = hasBounds ? report.ended_at.match(/(?:Z|[+-]\d\d:\d\d)$/)?.[0] : "";
+    const bounds = hasBounds ? writeWindowTime(report.started_at) + " 至 " + writeWindowTime(report.ended_at) : "";
+    const note = status || (live ? "近 4 分钟的区间平均写入速率，取自块设备计数。曲线中断表示缺测。" :
+      "从块设备计数累计，只计周期内完整记录的采样区间。曲线中断表示缺测。" +
+      (report?.bucket_precision_seconds > 0 ? " 周期边界有跨界聚合记录，已跳过该处未能准确拆分的数据。" : ""));
+
+    const selectedSystemDisk = device && state.devices.find((disk) => diskDeviceName(disk.name) === device);
+    els.writeTelemetryHeading.textContent = (selectedSystemDisk ? systemDiskWriteLabel(selectedSystemDisk) : "所选磁盘写入") + "统计";
+    els.statWriteRateHint.textContent = device ? device + (report?.demo && !device.includes("（演示") ? " · 演示" : "") : "等待选盘";
+    els.statWrite24Title.textContent = heading;
+    els.statWrite24Val.textContent = number;
+    els.statWrite24Unit.textContent = unit;
+    els.statWriteCoverage.textContent = coverage;
+    els.statWriteSecondaryLabel.textContent = live ? "最近采样区间写入" : "已测时段平均速率";
+    els.statWriteSecondary.textContent = live ? fmtBytesTotal(bytes) : fmtBytesPerSec(rate);
+    els.statWriteSecondaryNote.textContent = live ? "与速率使用同一采样区间" : "以有效采样时长计算";
+    els.writeWindowMetricLabel.textContent = heading;
+    els.writeWindowMetric.textContent = unit ? number + " " + unit : number;
+    els.writeWindowCoverage.textContent = coverage;
+    els.writeWindowNote.textContent = bounds ? note + " 采样窗口（主机 " + (timezone === "Z" ? "UTC" : "UTC" + (timezone || "")) + "）" + bounds + "。图表时刻按浏览器时区显示。" : note;
+    els.dailyIoDemo.hidden = !report?.demo;
+    [[els.dailyIoToday, els.dailyIoTodayCoverage, report?.quick?.today],
+      [els.dailyIoRolling, els.dailyIoRollingCoverage, report?.quick?.["24h"]]].forEach(([amount, span, quick]) => {
+      const measured = measuredWriteValue(quick, false);
+      const { num, unit } = fmtBytesParts(measured);
+      amount.textContent = unit ? num + " " + unit : num;
+      amount.title = measured === null ? "" : measured.toLocaleString("zh-CN") + " 字节";
+      span.textContent = status || writeCoverage(quick?.tracked_seconds);
+    });
+    renderWritePartitions(report, live, status);
+    renderWriteWindowChart();
+  }
+
+  function renderWriteWindowChart() {
+    const report = state.writeWindow;
+    const live = state.writePeriod === "live";
+    const heading = live ? "采样区间平均速率" : "分时已测写入量";
+    const points = (report?.disk.points || []).map((point) => ({
+      t: point.started_at, end: point.ended_at, val: measuredWriteValue(point, live), seconds: point.tracked_seconds,
+    }));
+    renderTimeSeriesCard({
+      key: "write-window", chartHost: els.writeWindowChart,
+      series: [{ name: heading, color: CAT_VARS[0], isPrimary: true, points }],
+      unitType: live ? "bps" : "bytes", allowGaps: true,
+      timeScale: report ? [report.started_at, report.ended_at] : null,
+      xFormat: ["7d", "30d"].includes(state.writePeriod) ? "date" : "time",
+      ariaLabel: heading, emptyText: state.writeWindowStatus || "所选周期暂无有效写入采样",
+    });
+    els.writeWindowSamples.hidden = !points.length;
+    setHtmlIfChanged(els.writeWindowTable, points.length ? telemetryTable(heading,
+      ["区间起点（主机时间）", "区间终点（主机时间）", heading, "采样时长"], points.map((point) => [
+        writeWindowTime(point.t), writeWindowTime(point.end), live ? fmtBytesPerSec(point.val) : fmtBytesTotal(point.val), writeCoverage(point.seconds),
+      ])) : "");
+  }
+
+  function dailyIoMatches(target, days) {
+    return Boolean(target && state.dailyIO && state.dailyIO.device === target.replace(/^\/dev\//, "") && state.dailyIO.days.length === days);
+  }
+
+  function setDailyIoLoading(loading) {
+    [els.dailyIoChartHost, els.dailyIoTableWrap, els.dailyIoDetails,
+      els.dailyIoTotal && els.dailyIoTotal.closest("dl")].forEach((el) => {
+      if (!el) return;
+      el.setAttribute("aria-busy", String(loading));
+      el.toggleAttribute("inert", loading);
+    });
+    if (loading && els.dailyIoFoot) els.dailyIoFoot.textContent = "正在加载所选磁盘和时间范围…";
+  }
+
+  function showDailyIoError(target, days) {
+    setDailyIoLoading(false);
+    state.dailyIoUsingCache = dailyIoMatches(target, days);
+    if (state.dailyIoUsingCache) {
+      renderDailyIOChart(state.dailyIO);
+      return;
+    }
+    state.dailyIO = null;
+    renderDailyIOChart(null, "每日写入数据加载失败，请稍后刷新");
   }
 
   function loadDailyIOOnly() {
     syncDailyIoDeviceOptions();
     const target = state.dailyIoDevice || state.currentDevice;
+    const seq = ++state.dailyIoReqSeq;
     if (!target) {
       state.dailyIO = null;
+      setDailyIoLoading(false);
       renderDailyIOChart(null);
       return Promise.resolve();
     }
-    const seq = ++state.dailyIoReqSeq;
     const reqDays = state.dailyIoDays;
+    if (!dailyIoMatches(target, reqDays)) setDailyIoLoading(true);
     return fetch("/api/daily-io?device=" + encodeURIComponent(target) + "&days=" + reqDays, { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((dailyIo) => {
         if (seq !== state.dailyIoReqSeq) return;
         state.dailyIO = dailyIo;
+        state.dailyIoUsingCache = false;
+        setDailyIoLoading(false);
         renderDailyIOChart(dailyIo);
       })
       .catch(() => {
         if (seq !== state.dailyIoReqSeq) return;
         if (document.body.classList.contains("auth-locked")) return;
-        const alreadyShowing = Boolean(state.dailyIO && state.dailyIO.device === target && state.dailyIO.days && state.dailyIO.days.length === reqDays);
-        if (!alreadyShowing && els.dailyIoChartHost) {
-          els.dailyIoChartHost.innerHTML = '<div class="empty-inline">每日写入数据加载失败，稍后将自动重试</div>';
-        }
+        showDailyIoError(target, reqDays);
       });
   }
 
-  function renderDailyIOChart(summary) {
+  function formatDailyIoDuration(seconds) {
+    const secs = Number(seconds) || 0;
+    if (secs <= 0) return "—";
+    if (secs < 60) return "不足 1 分钟";
+    if (secs < 3600) return Math.floor(secs / 60) + " 分钟";
+    return (secs / 3600).toFixed(1).replace(/\.0$/, "") + " 小时";
+  }
+
+  function renderDailyIOChart(summary, emptyMessage) {
     const host = els.dailyIoChartHost;
-    const tableWrap = els.dailyIoTableWrap;
     if (!host) return;
 
     const reqDays = state.dailyIoDays || 30;
     const rawDays = (summary && summary.days) || [];
-    const trackedDays = (summary && summary.tracked_days) || 0;
-    const trackedSecs = Number(summary && summary.tracked_seconds) || 0;
-    const hasAnyData = trackedDays > 0 || trackedSecs > 0 || rawDays.some((d) => Number(d.written_bytes) > 0 || Number(d.tracked_secs) > 0);
-    const avg30 = Number(summary && (summary.avg_daily_bytes_30d || summary.stable_daily_bytes)) || 0;
+    const totals = rawDays.reduce((sum, day) => {
+      const bytes = Number(day.written_bytes) || 0;
+      const seconds = Number(day.tracked_secs) || 0;
+      sum.bytes += bytes;
+      if (seconds > 0) {
+        const untimedBytes = Math.max(0, Number(day.untimed_bytes) || 0);
+        sum.timedBytes += Math.max(0, bytes - untimedBytes);
+        sum.seconds += seconds;
+      }
+      return sum;
+    }, { bytes: 0, timedBytes: 0, seconds: 0 });
+    const hasAnyData = totals.bytes > 0 || totals.seconds > 0;
+    const cacheNotice = state.dailyIoUsingCache ? "刷新失败，显示上次加载的记录。" : "";
+    const avg30 = Number(summary && summary.avg_daily_bytes_30d) || 0;
     const avgGB = avg30 / 1e9;
     const spikeMult = Number(state.settings && state.settings.spike_multiplier) || 2.5;
     const warnGB = Number(state.settings && state.settings.daily_write_warn_gb) || 20;
-    const fmtTrackedDur = (secs) => {
-      const s = Number(secs) || 0;
-      if (s <= 0) return "—";
-      if (s < 3600) return Math.max(1, Math.round(s / 60)) + " 分钟";
-      return (s / 3600).toFixed(1) + " 小时";
-    };
     const isAggregated = reqDays > 35;
-    const bucketSize = reqDays <= 35 ? 1 : reqDays <= 190 ? 7 : 14;
+    const bucketSize = reqDays <= 35 ? 1 : reqDays < 190 ? 7 : 14;
 
     if (els.dailyIoTitle) {
       els.dailyIoTitle.textContent = isAggregated
-        ? "近 " + reqDays + " 天写入走势（按" + (bucketSize === 7 ? "周" : "双周") + "日均）"
+        ? "近 " + reqDays + " 天写入走势（每 " + bucketSize + " 日分组）"
         : "近 " + reqDays + " 天每日写入量";
     }
-    if (els.dailyIoBadge) {
-      if (!hasAnyData) {
-        els.dailyIoBadge.textContent = "等待落盘";
-      } else if (trackedSecs > 0 && trackedSecs < 86400) {
-        els.dailyIoBadge.textContent = trackedSecs >= 3600
-          ? "已测 " + (trackedSecs / 3600).toFixed(1) + " 小时"
-          : "已测 " + Math.max(1, Math.round(trackedSecs / 60)) + " 分钟";
-      } else {
-        els.dailyIoBadge.textContent = "累计已测 " + Math.max(1, trackedDays) + " 天";
-      }
+    const total = fmtBytesParts(totals.bytes);
+    if (els.dailyIoTotal) els.dailyIoTotal.textContent = hasAnyData ? total.num + " " + total.unit : "—";
+    if (els.dailyIoDuration) els.dailyIoDuration.textContent = formatDailyIoDuration(totals.seconds);
+    if (els.dailyIoMeasuredAvg) {
+      els.dailyIoMeasuredAvg.textContent = totals.seconds > 0 ? fmtBytesPerDay(totals.timedBytes * 86400 / totals.seconds) : "—";
     }
-    if (els.dailyIoAvgPill) {
-      els.dailyIoAvgPill.textContent = avg30 > 0
-        ? (trackedDays < 1 ? "折算日均 " : "日均 ") + fmtBytesPerDay(avg30)
-        : "日均 —";
+    if (els.dailyIoUnpaired) {
+      const unpaired = totals.bytes - totals.timedBytes;
+      const amount = fmtBytesParts(unpaired);
+      els.dailyIoUnpaired.hidden = unpaired <= 0;
+      els.dailyIoUnpaired.textContent = unpaired > 0 ? "累计写入中有 " + amount.num + " " + amount.unit + " 缺少计数覆盖时长。实际日均按有时长的写入折算。" : "";
     }
-
-    if (!rawDays.length || !hasAnyData) {
-      host.innerHTML = '<div class="empty-inline">正在积累该磁盘的每日写入记录，持续运行后自动绘制长期柱状图</div>';
-      if (tableWrap) tableWrap.innerHTML = "";
+    if (els.dailyIoDetails) els.dailyIoDetails.hidden = !hasAnyData;
+    if (!hasAnyData) {
+      renderDailyIOTable(rawDays, []);
+      dismissTooltipIfIn(host);
+      host.innerHTML = '<div class="empty-inline">' + escapeHtml(emptyMessage || "所选时间范围内暂无该磁盘的写入监测记录") + '</div>';
+      if (els.dailyIoFoot) els.dailyIoFoot.textContent = cacheNotice;
       return;
     }
 
@@ -3487,16 +3553,12 @@
 
     const vals = buckets.map((b) => b.valueGB);
     const maxBarVal = Math.max(0, ...vals);
-    const hasMultiDay = trackedDays >= 2;
-    const maxVal = hasMultiDay
-      ? Math.max(0.1, maxBarVal, avgGB * 1.25)
-      : Math.max(0.01, maxBarVal * 1.25);
-    const yMax = niceMax(maxVal);
+    const yMax = niceMax(Math.max(0.01, maxBarVal));
 
-    const W = 680;
+    const W = Math.max(300, Math.round(host.clientWidth || 680));
     const H = 196;
-    const padL = 54;
-    const padR = 44;
+    const padL = 46;
+    const padR = 18;
     const padT = 18;
     const padB = 26;
     const plotW = W - padL - padR;
@@ -3515,14 +3577,8 @@
       gridSvg += '<text class="chart-tick" x="' + (padL - 8) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end">' + escapeHtml(tickStr) + "</text>";
     });
 
-    if (hasMultiDay && avgGB > 0) {
-      const avgY = padT + plotH * (1 - Math.min(1, avgGB / yMax));
-      gridSvg += '<line class="chart-ref-line" x1="' + padL + '" y1="' + avgY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + avgY.toFixed(1) + '" stroke="var(--pri)"/>';
-      gridSvg += '<text class="chart-ref-label" x="' + (W - padR + 5) + '" y="' + (avgY + 3.5).toFixed(1) + '" text-anchor="start" fill="var(--pri)">均值</text>';
-    }
-
     const slotW = plotW / buckets.length;
-    const barW = Math.max(6, Math.min(20, slotW - 4));
+    const barW = Math.min(20, slotW * 0.74);
     const targetDevName = (summary && summary.device) || state.dailyIoDevice || "";
     const matchedSysDev = (state.devices || []).find((d) => d.name === targetDevName);
     const isEMMC = Boolean(
@@ -3543,10 +3599,11 @@
         (avgGB > 0 && checkPeak >= avgGB * spikeMult) ||
         (isEMMC && checkPeak >= warnGB)
       );
+      b.isSpike = isSpike;
       if (isSpike) spikeCount++;
 
       if (b.hasData) {
-        const bh = Math.max(4, (Math.min(gb, yMax) / yMax) * plotH);
+        const bh = Math.max(gb > 0 ? 2 : 1, (Math.min(gb, yMax) / yMax) * plotH);
         const by = padT + plotH - bh;
         const rad = Math.min(4, barW / 2, bh / 2);
         const fill = isSpike ? "var(--cat-2)" : "var(--pri)";
@@ -3557,20 +3614,28 @@
           " L " + (bx + barW - rad).toFixed(1) + " " + by.toFixed(1) +
           " Q " + (bx + barW).toFixed(1) + " " + by.toFixed(1) + " " + (bx + barW).toFixed(1) + " " + (by + rad).toFixed(1) +
           " L " + (bx + barW).toFixed(1) + " " + (padT + plotH).toFixed(1) + " Z";
-        const totPBar = fmtBytesParts(b.totalBytes);
-        const ariaDesc = isAggregated
-          ? (b.startDate + " 日均 " + gb.toFixed(2) + " GB")
-          : (b.startDate + " 当日累计 " + (gb >= 0.01 ? gb.toFixed(2) + " GB" : totPBar.num + " " + totPBar.unit));
-        barsSvg += '<path class="daily-io-bar" d="' + path + '" fill="' + fill + '" data-dio-idx="' + idx + '" tabindex="0" aria-label="' + escapeHtml(ariaDesc) + '"></path>';
-        if (isSpike && !isAggregated) {
-          peakCandidates.push({ cx, by, gb });
-        }
+        barsSvg += '<path class="daily-io-bar" d="' + path + '" fill="' + fill + '" aria-hidden="true"/>';
+        if (isSpike && !isAggregated) peakCandidates.push({ cx, by, gb });
       } else {
-        barsSvg += '<line x1="' + bx.toFixed(1) + '" y1="' + (padT + plotH - 1) + '" x2="' + (bx + barW).toFixed(1) + '" y2="' + (padT + plotH - 1) + '" stroke="var(--axis)" stroke-width="1.5" stroke-dasharray="2 2"></line>';
-        barsSvg += '<rect x="' + (cx - slotW / 2).toFixed(1) + '" y="' + padT + '" width="' + slotW.toFixed(1) + '" height="' + plotH + '" fill="transparent" data-dio-idx="' + idx + '" tabindex="0" aria-label="' + escapeHtml(b.startDate + " 无记录") + '"></rect>';
+        barsSvg += '<line x1="' + bx.toFixed(1) + '" y1="' + (padT + plotH - 1) + '" x2="' + (bx + barW).toFixed(1) + '" y2="' + (padT + plotH - 1) + '" stroke="var(--axis)" stroke-width="1.5" stroke-dasharray="2 2" aria-hidden="true"/>';
       }
 
-      const tickEvery = Math.max(1, Math.ceil(buckets.length / 5));
+      const selectable = !isAggregated && b.hasData;
+      const range = b.startDate === b.endDate ? b.startDate : b.startDate + " 至 " + b.endDate;
+      const barValue = fmtBytesParts(b.totalBytes);
+      const barLabel = range + "，写入 " + barValue.num + " " + barValue.unit +
+        (b.totalSecs > 0 ? "，监测 " + formatDailyIoDuration(b.totalSecs) : "，无时长记录") +
+        (isAggregated ? "，有记录日期日均 " + fmtBytesPerDay(b.valueGB * 1e9) : "") +
+        (isSpike ? (isAggregated ? "，有高写入日" : "，高写入") : "") + (selectable ? "，查看当天写入排行" : "");
+      let semantics = ' aria-hidden="true"';
+      if (b.hasData) {
+        const date = escapeHtml(b.startDate);
+        semantics = ' role="' + (selectable ? 'button' : 'img') + '" tabindex="0" data-dio-focus="' + date +
+          '" aria-label="' + escapeHtml(barLabel) + '"' + (selectable ? ' data-dio-date="' + date + '"' : '');
+      }
+      barsSvg += '<rect class="daily-io-hit" x="' + (cx - slotW / 2 + 1).toFixed(1) + '" y="' + padT + '" width="' + (slotW - 2).toFixed(1) + '" height="' + plotH + '" data-dio-idx="' + idx + '"' + semantics + '/>';
+
+      const tickEvery = Math.max(1, Math.ceil(buckets.length / Math.max(3, Math.floor(plotW / 93))));
       const tooCloseToEnd = idx !== buckets.length - 1 && (buckets.length - 1 - idx) < Math.max(2, Math.ceil(tickEvery * 0.6));
       if (idx === 0 || idx === buckets.length - 1 || (idx % tickEvery === 0 && !tooCloseToEnd)) {
         const anchor = idx === 0 ? "start" : idx === buckets.length - 1 ? "end" : "middle";
@@ -3591,163 +3656,159 @@
       }
     }
 
-    const focusedDio = captureFocusKey(host, "data-dio-idx");
+    const focusedDio = captureFocusKey(host, "data-dio-focus");
     dismissTooltipIfIn(host);
     host.innerHTML = '<svg class="svg-chart" viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="长期每日写入量柱状图">' + gridSvg + barsSvg + "</svg>";
 
     if (els.dailyIoFoot) {
-      const retDays = (state.settings && state.settings.retention_days) || 180;
-      const spikeFiltered = Math.max(0, Number(summary && summary.spike_filtered_days) || 0);
-      const spikeRule = isEMMC
-        ? "≥ 均值 " + spikeMult + "× 或 ≥ " + warnGB + " GB/天"
-        : "≥ 均值 " + spikeMult + "×";
-      els.dailyIoFoot.textContent = (spikeCount > 0
-        ? "所选周期内发现 " + spikeCount + (isAggregated ? " 个时段含" : " 天") + "异常高写日（橙色柱，" + spikeRule + "）。"
-        : "所选周期内写入走势平稳，未触及高写高亮线（" + spikeRule + "）。") +
-        (spikeFiltered > 0 ? "计算长期均值时已自动平滑 " + spikeFiltered + " 天突发高写尖峰。" : "") +
-        "当前数据保留上限 " + retDays + " 天（可在「设置」调整）。";
+      const spikeText = spikeCount > 0
+        ? (isAggregated ? spikeCount + " 个时段内有高写入日。" : spikeCount + " 天写入偏高。") : "";
+      els.dailyIoFoot.textContent = cacheNotice + spikeText + (isAggregated ? "打开表格查看逐日记录和写入排行。" : "选择柱子查看当天写入排行。虚线短划表示无记录。");
+    }
+    if (els.dailyIoReference) {
+      const spikeRule = (avgGB > 0 ? "达到参考值的 " + spikeMult + " 倍" : "") +
+        (isEMMC ? (avgGB > 0 ? "或" : "") + "达到 " + warnGB + " GB/天" : "");
+      els.dailyIoReference.textContent = "近期平滑参考日均 " + (avgGB > 0 ? fmtBytesPerDay(avg30) : "—") +
+        "，用于识别高写入日。" + (spikeRule ? "单日写入" + spikeRule + "时高亮。" : "") +
+        (isAggregated ? "柱高按每组有记录日期的写入量取日均。" : "");
     }
 
     host.querySelectorAll("[data-dio-idx]").forEach((el) => {
-      const idx = Number(el.getAttribute("data-dio-idx"));
-      const b = buckets[idx];
+      const b = buckets[Number(el.getAttribute("data-dio-idx"))];
       if (!b) return;
       const totP = fmtBytesParts(b.totalBytes);
-      const head = b.startDate === b.endDate ? b.startDate : b.startDate + " ~ " + b.endDate;
-      const multStr = trackedDays >= 1 && avgGB > 0 && b.valueGB > 0 ? (b.valueGB / avgGB).toFixed(1) + "× 均值" : "—";
-      const html = isAggregated
-        ? '<div class="tt-head">' + escapeHtml(head) + "</div>" +
-          '<div class="tt-row"><span class="tt-key">周期日均写入</span><span class="tt-val">' + escapeHtml(b.valueGB.toFixed(2) + " GB/天") + "</span></div>" +
-          '<div class="tt-row"><span class="tt-key">周期累计总量</span><span class="tt-val">' + escapeHtml(totP.num + " " + totP.unit) + "</span></div>" +
-          '<div class="tt-row"><span class="tt-key">期间单日最高</span><span class="tt-val">' + escapeHtml(b.peakDayGB.toFixed(2) + " GB") + "</span></div>" +
-          '<div class="tt-row"><span class="tt-key">有效记录天数</span><span class="tt-val">' + b.activeDays + " 天</span></div>"
-        : '<div class="tt-head">' + escapeHtml(head) + "</div>" +
-          '<div class="tt-row"><span class="tt-key">当日累计写入</span><span class="tt-val">' + escapeHtml(b.valueGB >= 0.01 ? b.valueGB.toFixed(2) + " GB" : totP.num + " " + totP.unit) + "</span></div>" +
-          (trackedDays >= 1 ? '<div class="tt-row"><span class="tt-key">相对长期均值</span><span class="tt-val">' + escapeHtml(multStr) + "</span></div>" : "") +
-          '<div class="tt-row"><span class="tt-key">当日监测时长</span><span class="tt-val">' + escapeHtml(fmtTrackedDur(b.totalSecs)) + "</span></div>";
+      const head = b.startDate === b.endDate ? b.startDate : b.startDate + " 至 " + b.endDate;
+      const tooltipRow = (label, value) => '<div class="tt-row"><span class="tt-key">' + label + '</span><span class="tt-val">' + escapeHtml(value) + '</span></div>';
+      const html = '<div class="tt-head">' + escapeHtml(head) + '</div>' +
+        (b.hasData
+          ? tooltipRow(isAggregated ? "时段累计写入" : "当天累计写入", totP.num + " " + totP.unit) +
+            tooltipRow("计数覆盖时长", b.totalSecs > 0 ? formatDailyIoDuration(b.totalSecs) : "无时长记录") +
+            (b.isSpike ? tooltipRow("写入提示", isAggregated ? "时段内有高写入日" : "高写入") : "") +
+            (isAggregated ? tooltipRow("有记录日期日均", fmtBytesPerDay(b.valueGB * 1e9)) : "")
+          : tooltipRow("写入量", "无记录"));
       el.addEventListener("pointerenter", (e) => showTooltip(e.clientX, e.clientY, html, host));
       el.addEventListener("pointermove", (e) => showTooltip(e.clientX, e.clientY, html, host));
       el.addEventListener("pointerleave", hideTooltip);
-      el.addEventListener("focus", () => showTooltipForEl(el, html, host));
-      el.addEventListener("blur", hideTooltip);
-    });
-    restoreFocusKey(host, focusedDio);
-
-    if (tableWrap) {
-      const recentRows = rawDays.filter((d) => (Number(d.tracked_secs) || 0) > 0 || (Number(d.written_bytes) || 0) > 0).slice().reverse().slice(0, 20);
-      tableWrap.innerHTML =
-        '<table class="data-table"><thead><tr><th>日期</th><th>当日写入</th><th>监测时长</th><th>平均速度</th></tr></thead><tbody>' +
-        recentRows.map((d) => {
-          const p = fmtBytesParts(d.written_bytes);
-          return "<tr><td>" + escapeHtml(d.date) + "</td><td>" + escapeHtml(p.num + " " + p.unit) + "</td><td>" + escapeHtml(fmtTrackedDur(d.tracked_secs)) + "</td><td>" + escapeHtml(fmtBytesPerSec(d.avg_bps || 0)) + "</td></tr>";
-        }).join("") +
-        "</tbody></table>";
-    }
-  }
-
-  function parentBlockBase(dev) {
-    const clean = String(dev || "").replace(/^.*\//, "").replace(/（.*$/, "").trim();
-    const m1 = clean.match(/^((?:mmcblk|nvme\d+n)\d+)p\d+$/);
-    if (m1) return m1[1];
-    const m2 = clean.match(/^((?:sd|vd|hd|xvd)[a-z]{1,2})\d+$/);
-    if (m2) return m2[1];
-    return clean;
-  }
-
-  function normalizeAllMounts(mounts, allMounts) {
-    if (allMounts && typeof allMounts === "object" && Object.keys(allMounts).length > 0) {
-      return allMounts;
-    }
-    if (!mounts || typeof mounts !== "object") return null;
-    const out = {};
-    Object.keys(mounts).forEach((dev) => {
-      const mp = mounts[dev];
-      if (mp) out[dev] = [String(mp)];
-    });
-    return out;
-  }
-
-  function inferSysMountBases(allMounts) {
-    const bases = {};
-    if (!allMounts || typeof allMounts !== "object") return bases;
-    const core = { "/": true, "/boot": true, "/boot/efi": true, "/overlay": true, "/zspace": true, "/zspace/applications/logs": true, "/logs": true };
-    Object.keys(allMounts).forEach((dev) => {
-      const mps = Array.isArray(allMounts[dev]) ? allMounts[dev] : [allMounts[dev]];
-      const base = parentBlockBase(dev);
-      if (!base) return;
-      if (base.startsWith("mmcblk")) {
-        bases[base] = true;
-        return;
+      if (b.hasData) {
+        el.addEventListener("focus", () => showTooltipForEl(el, html, host));
+        el.addEventListener("blur", hideTooltip);
       }
-      for (let i = 0; i < mps.length; i++) {
-        if (core[String(mps[i] || "")]) {
-          bases[base] = true;
-          break;
-        }
-      }
-    });
-    return bases;
-  }
-
-  function classifyWriterFilePath(fp, sysDiskTerm, allMounts) {
-    const p = String(fp || "").trim();
-    if (!p) return null;
-    const sysName = sysDiskTerm || "系统盘/eMMC";
-    if (allMounts && typeof allMounts === "object") {
-      const sysBases = inferSysMountBases(allMounts);
-      if (Object.keys(sysBases).length > 0) {
-        let bestDev = "";
-        let bestLen = 0;
-        Object.keys(allMounts).forEach((dev) => {
-          const mps = Array.isArray(allMounts[dev]) ? allMounts[dev] : [allMounts[dev]];
-          mps.forEach((rawMp) => {
-            const mp = String(rawMp || "").replace(/\/+$/, "");
-            if (!mp) return;
-            if ((p === mp || p.startsWith(mp + "/")) && mp.length > bestLen) {
-              bestLen = mp.length;
-              bestDev = dev;
-            }
-          });
+      if (el.hasAttribute("data-dio-date")) {
+        el.addEventListener("click", () => showDailyWriters(b.startDate));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === " ") e.preventDefault();
+          if (e.key === "Enter" && !e.repeat) showDailyWriters(b.startDate);
         });
-        if (bestDev) {
-          if (sysBases[parentBlockBase(bestDev)]) {
-            return { cls: "sys", label: "系统盘", tip: "写入系统目录（" + bestDev + "），会直接消耗" + sysName + "寿命" };
-          }
-          return { cls: "pool", label: "用户盘", tip: "写入用户存储池/数据盘（" + bestDev + "），不直接磨损" + sysName };
-        }
+        el.addEventListener("keyup", (e) => {
+          if (e.key === " ") showDailyWriters(b.startDate);
+        });
       }
-    }
-    if (/^\/(data_[a-z]\d*|data\/udata|tmp\/zfsv\d|vol\d+|volume\d+|mnt\/|share\/|zpool|pool|storage)/i.test(p)) {
-      return { cls: "pool", label: "用户盘", tip: "写入用户存储池/数据盘，不直接磨损" + sysName };
-    }
-    if (/^\/(zspace|overlay|logs(\/|$)|var\/log|var\/lib\/docker|var\/lib\/containerd|var\/cache|var\/tmp|etc\/|boot\/|root\/|usr\/|tmp\/transcode)/i.test(p)) {
-      return { cls: "sys", label: "系统盘", tip: "写入系统目录，会直接消耗" + sysName + "寿命" };
-    }
-    return null;
+    });
+    renderDailyIOTable(rawDays, isAggregated ? buckets : []);
+    syncDailyWriterSelection();
+    restoreFocusKey(host, focusedDio);
   }
 
-  function resolveWriterTarget(w, mounts) {
-    if (!w) return "other";
-    const t = String(w.target || "").toLowerCase();
-    if (t === "sysdisk" || t === "datadisk" || t === "mixed") return t;
-    let hasSys = false;
-    let hasData = false;
-    (w.active_files || []).forEach((fp) => {
-      const tag = classifyWriterFilePath(fp, "", mounts);
-      if (tag && tag.cls === "sys") hasSys = true;
-      if (tag && tag.cls === "pool") hasData = true;
+  function renderDailyIOTable(days, buckets) {
+    const table = els.dailyIoDayTable;
+    if (!table || els.dailyIoTableWrap.hidden) return;
+    const showGroups = buckets.some((bucket) => bucket.hasData);
+    els.dailyIoGrouped.hidden = !showGroups;
+    if (showGroups) {
+      const groupedHtml = '<table class="data-table"><caption class="visually-hidden">分组写入汇总</caption><thead><tr><th scope="col">起止日期</th><th scope="col">累计写入</th><th scope="col">计数覆盖时长</th><th scope="col">有记录日期日均</th></tr></thead><tbody>' +
+        buckets.slice().reverse().map((bucket) => {
+          const amount = fmtBytesParts(bucket.totalBytes);
+          return '<tr><th scope="row">' + escapeHtml(bucket.startDate) + '<br>' + escapeHtml(bucket.endDate) +
+            '</th><td>' + (bucket.hasData ? amount.num + ' ' + amount.unit : '无记录') + (bucket.isSpike ? '<br>有高写入日' : '') +
+            '</td><td>' + (bucket.totalSecs > 0 ? formatDailyIoDuration(bucket.totalSecs) : '—') +
+            '</td><td>' + (bucket.hasData ? fmtBytesPerDay(bucket.valueGB * 1e9) : '—') + '</td></tr>';
+        }).join("") + '</tbody></table>';
+      if (state.dailyIoGroupedHtml !== groupedHtml) {
+        els.dailyIoGroupedBody.innerHTML = groupedHtml;
+        state.dailyIoGroupedHtml = groupedHtml;
+      }
+    }
+    const prevFocus = captureFocusKey(table, "data-dio-date");
+    const html = days.length ? '<table class="data-table"><caption class="visually-hidden">每日写入量与计数覆盖时长</caption><thead><tr><th scope="col">日期 / 写入排行</th><th scope="col">当日写入</th><th scope="col">计数覆盖时长</th></tr></thead><tbody>' +
+      days.slice().reverse().map((day) => {
+        const date = escapeHtml(day.date);
+        const hasData = Number(day.tracked_secs) > 0 || Number(day.written_bytes) > 0;
+        const amount = fmtBytesParts(day.written_bytes);
+        const dateLabel = hasData
+          ? '<button class="inline-switch-btn daily-io-date-button" type="button" data-dio-date="' + date + '" aria-label="' + date + ' 写入排行">' + date + '</button>'
+          : date;
+        return '<tr><th scope="row">' + dateLabel + '</th><td>' + (hasData ? amount.num + ' ' + amount.unit : '无记录') +
+          '</td><td>' + (Number(day.written_bytes) > 0 && !Number(day.tracked_secs) ? '无时长记录' : formatDailyIoDuration(day.tracked_secs)) + '</td></tr>';
+      }).join("") + '</tbody></table>' : '<div class="empty-inline">暂无可显示的写入记录</div>';
+    if (state.dailyIoTableHtml !== html) {
+      table.innerHTML = html;
+      state.dailyIoTableHtml = html;
+      restoreFocusKey(table, prevFocus);
+    }
+    syncDailyWriterSelection();
+  }
+
+  const WRITERS_PERIOD_LABELS = {
+    live: "实时写入速率",
+    today: "今日累计（宿主机时区）",
+    "24h": "过去 24 小时累计",
+    "7d": "过去 7 天累计",
+    "30d": "过去 30 天累计",
+    date: "日期归档 · 当日累计",
+  };
+  const WRITERS_SCOPE_LABELS = {
+    sysdisk: "系统盘线索",
+    datadisk: "数据盘线索",
+    mixed: "混合线索",
+    unknown: "未归属",
+  };
+
+  function syncDailyWriterSelection() {
+    document.querySelectorAll("[data-dio-date]").forEach((item) => {
+      if (item.getAttribute("data-dio-date") === state.writersDate) item.setAttribute("aria-current", "date");
+      else item.removeAttribute("aria-current");
     });
-    if (hasSys && hasData) return "mixed";
-    if (hasSys) return "sysdisk";
-    if (hasData) return "datadisk";
-    return "other";
+  }
+
+  function setWritersPeriod(period, date = "") {
+    state.writersPeriod = period;
+    state.writersDate = date;
+    state.writers = null;
+    state.writersLastHtml = "";
+    state.writersLastViewKey = "";
+    if (date) setWritersTarget("all");
+    syncWritePeriodButtons();
+    syncDailyWriterSelection();
+    if (els.writersTitle) els.writersTitle.textContent = date ? date + " 整机进程写入排行" : "进程写入排行（含容器）";
+    if (els.writersBadge) els.writersBadge.textContent = "";
+    if (els.writersDemo) els.writersDemo.hidden = true;
+    if (els.writersSubHint) els.writersSubHint.textContent = WRITERS_PERIOD_LABELS[period];
+    els.writersTargetButtons.forEach((button) => { button.querySelector(".seg-count").textContent = "—"; });
+    if (els.writersListHost) els.writersListHost.innerHTML = '<div class="empty-inline">正在加载进程写入排行…</div>';
+    return loadWriters();
+  }
+
+  function showDailyWriters(date) {
+    if (!state.dailyIO || !dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) return;
+    hideTooltip();
+    setWritersPeriod("date", date);
+    if (els.writersTitle) els.writersTitle.focus();
+  }
+
+  function getWriterScope(writer, archive) {
+    const hint = writer.scope_hint || (archive ? writer.target : "unknown");
+    const recognized = Object.hasOwn(WRITERS_SCOPE_LABELS, hint) && hint !== "unknown";
+    if (writer.scope_unknown || !recognized) {
+      return { filter: "unknown", label: recognized ? "部分线索 · " + WRITERS_SCOPE_LABELS[hint] : WRITERS_SCOPE_LABELS.unknown };
+    }
+    return { filter: hint, label: (archive ? "归档" : "") + WRITERS_SCOPE_LABELS[hint] };
   }
 
   function setWritersTarget(target) {
-    const next = target === "datadisk" || target === "all" ? target : "sysdisk";
+    const next = Object.hasOwn(WRITERS_SCOPE_LABELS, target) ? target : "all";
     state.writersTarget = next;
-    document.querySelectorAll("[data-writers-target]").forEach((b) => {
-      b.setAttribute("aria-pressed", String(b.getAttribute("data-writers-target") === next));
+    els.writersTargetButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.writersTarget === next));
     });
     if (state.writers) renderWriters(state.writers);
   }
@@ -3755,231 +3816,89 @@
   function renderWriters(snap) {
     const host = els.writersListHost;
     if (!host) return;
-    const prevWritersFocus = captureFocusKey(host, "data-jump-writers-target");
-    const period = (snap && snap.period) || state.writersPeriod || "live";
-    const target = state.writersTarget || "sysdisk";
-    if (!snap || !snap.available) {
-      const disabledBySetting = Boolean(state.settings && state.settings.enable_process_io === false);
-      if (els.writersBadge) els.writersBadge.textContent = disabledBySetting ? "已关闭" : "需特权";
-      if (els.writersCntSys) els.writersCntSys.textContent = "0";
-      if (els.writersCntData) els.writersCntData.textContent = "0";
-      if (els.writersCntAll) els.writersCntAll.textContent = "0";
-      if (els.writersSubHint) els.writersSubHint.textContent = disabledBySetting ? "设置中已关闭" : "只读降级";
-      state.writersLastHtml = "";
-      state.writersLastStructKey = "";
-      host.innerHTML = '<div class="empty-inline">' + escapeHtml((snap && snap.note) || "开启 privileged: true 与 pid: host 后可追踪宿主机写入进程与活跃文件") + "</div>";
-      return;
-    }
-
-    const activeDev = getActiveDevice();
-    const isGenericSysDev = Boolean(activeDev && (activeDev.kind === "nvme_sys" || activeDev.kind === "sata_sys"));
-    const sysDiskTerm = isGenericSysDev ? "系统盘" : "系统盘/eMMC";
-    if (els.writersTargetSysLabel) {
-      els.writersTargetSysLabel.textContent = isGenericSysDev ? "系统盘" : "系统盘 (eMMC)";
-    }
-
-    const allList = snap.writers || [];
-    const mounts = normalizeAllMounts(snap.mounts, snap.all_mounts);
-    const sysList = allList.filter((w) => {
-      const t = resolveWriterTarget(w, mounts);
-      return t === "sysdisk" || t === "mixed";
-    });
-    const dataList = allList.filter((w) => {
-      const t = resolveWriterTarget(w, mounts);
-      return t === "datadisk" || t === "mixed";
+    const period = state.writersPeriod;
+    const live = period === "live";
+    const archive = period === "date";
+    const available = Boolean(snap && snap.available);
+    const disabled = state.settings && state.settings.enable_process_io === false;
+    const rows = available ? (snap.writers || []).map((writer) => ({ writer, scope: getWriterScope(writer, archive) })) : [];
+    const counts = { all: rows.length, sysdisk: 0, datadisk: 0, mixed: 0, unknown: 0 };
+    rows.forEach(({ scope }) => { counts[scope.filter]++; });
+    els.writersTargetButtons.forEach((button) => {
+      const count = button.querySelector(".seg-count");
+      const value = String(counts[button.dataset.writersTarget]);
+      if (count.textContent !== value) count.textContent = value;
     });
 
-    if (els.writersCntSys) els.writersCntSys.textContent = String(sysList.length);
-    if (els.writersCntData) els.writersCntData.textContent = String(dataList.length);
-    if (els.writersCntAll) els.writersCntAll.textContent = String(allList.length);
-
-    const matchedList = target === "sysdisk" ? sysList : target === "datadisk" ? dataList : allList;
-    const list = matchedList.slice(0, 10);
+    const target = state.writersTarget;
+    const matched = target === "all" ? rows : rows.filter(({ scope }) => scope.filter === target);
+    const list = matched.slice(0, 10);
+    if (els.writersDemo) els.writersDemo.hidden = !Boolean(snap && snap.demo);
     if (els.writersBadge) {
-      els.writersBadge.textContent = !list.length
-        ? "暂无"
-        : (matchedList.length > list.length ? "Top " + list.length + " / " + matchedList.length : "Top " + list.length);
+      els.writersBadge.textContent = list.length ? "Top " + list.length : !archive && disabled ? "已关闭" : "暂无";
     }
-
     if (els.writersSubHint) {
-      const periodTag = period === "live" ? "实时速率" : (snap.period_label || "周期累计");
-      if (target === "sysdisk") {
-        els.writersSubHint.textContent = periodTag + " · 仅显示落盘至" + sysDiskTerm + "的进程（单进程总写入量由内核统一统计）";
-      } else if (target === "datadisk") {
-        els.writersSubHint.textContent = periodTag + " · 仅显示落盘至用户硬盘/存储池与虚拟机的进程（不直接磨损" + sysDiskTerm + "）";
-      } else {
-        els.writersSubHint.textContent = periodTag + " · 展示整机全部硬盘写入进程，重点排查 [系统盘] 标签";
+      const facts = [WRITERS_PERIOD_LABELS[period]];
+      if (available && !snap.demo) {
+        if (archive) facts.push("可读进程计数，扣除已取消写入", "按采样结束日归档");
+        else facts.push(live ? "基于可读进程计数" : "仅覆盖可验证的可读进程采样");
       }
+      if (!live && !archive && available) {
+        const coverage = Number(snap.tracked_seconds);
+        facts.push(coverage > 0 ? "已采集 " + formatHistoryCoverage(coverage) : "采集时长无记录");
+        if (snap.boundary_skipped) facts.push("已略过跨周期边界的采样");
+      }
+      if (snap?.ranking_truncated) facts.push("部分采样仅保留高写入进程");
+      if (!live && disabled && !snap?.demo) facts.push("当前追踪已关闭");
+      const text = facts.join(" · ");
+      if (els.writersSubHint.textContent !== text) els.writersSubHint.textContent = text;
     }
 
-    const viewKey = period + "|" + target;
+    let html;
     if (!list.length) {
-      if (target === "sysdisk" && dataList.length > 0) {
-        host.innerHTML =
-          '<div class="empty-inline writers-empty-box">' +
-            '<span>当前周期暂无活跃的' + sysDiskTerm + '写入进程</span>' +
-            '<button class="inline-switch-btn" type="button" data-jump-writers-target="datadisk">查看用户硬盘 (' + dataList.length + ")</button>" +
-          "</div>";
-      } else if (target === "datadisk" && sysList.length > 0) {
-        host.innerHTML =
-          '<div class="empty-inline writers-empty-box">' +
-            '<span>当前周期暂无活跃的用户硬盘写入进程</span>' +
-            '<button class="inline-switch-btn" type="button" data-jump-writers-target="sysdisk">查看系统盘 (' + sysList.length + ")</button>" +
-          "</div>";
-      } else if (target !== "all" && allList.length > 0) {
-        host.innerHTML =
-          '<div class="empty-inline writers-empty-box">' +
-            '<span>当前分类暂无匹配进程（部分进程尚未识别目标路径）</span>' +
-            '<button class="inline-switch-btn" type="button" data-jump-writers-target="all">查看全部 (' + allList.length + ")</button>" +
-          "</div>";
-      } else {
-        host.innerHTML = '<div class="empty-inline">' + escapeHtml(snap.note || "当前周期暂无进程写入记录，持续运行后自动汇总") + "</div>";
-      }
-      state.writersLastHtml = "";
-      state.writersLastStructKey = "";
-      state.writersLastViewKey = viewKey;
-      restoreFocusKey(host, prevWritersFocus);
-      return;
-    }
-
-    const prepared = list.map((w, idx) => {
-      const wTarget = resolveWriterTarget(w, mounts);
-      const catCls = w.category === "docker" ? "docker" : w.category === "system" ? "system" : "";
-      const catLabel = w.container || (w.category === "docker" ? "容器" : w.category === "system" ? "系统服务" : "进程");
-      const totParts = fmtBytesParts(w.total_write_bytes);
-      const liveBps = Number(w.write_bytes_per_sec) || 0;
-      const isHot = period === "live"
-        ? liveBps >= 50 * 1024
-        : (idx === 0 && (Number(w.period_write_bytes) || 0) >= 1e9);
-
-      let mainVal = "";
-      let subVal = "";
-      if (period === "live") {
-        mainVal = fmtBytesPerSec(liveBps);
-        subVal = "累计 " + totParts.num + " " + totParts.unit;
-      } else {
-        const pBytes = Number(w.period_write_bytes) || Number(w.total_write_bytes) || 0;
-        const pParts = fmtBytesParts(pBytes);
-        mainVal = pParts.num + " " + pParts.unit;
-        if (liveBps >= 1) {
-          subVal = "实时 " + fmtBytesPerSec(liveBps);
-        } else if (period !== "total" && (Number(w.total_write_bytes) || 0) > pBytes) {
-          subVal = "总计 " + totParts.num + " " + totParts.unit;
-        } else {
-          subVal = "当前空闲";
-        }
-      }
-
-      const activeFiles = (w.active_files || []).slice();
-      if ((target === "sysdisk" || target === "datadisk") && activeFiles.length > 1) {
-        const wantCls = target === "sysdisk" ? "sys" : "pool";
-        activeFiles.sort((a, b) => {
-          const ta = classifyWriterFilePath(a, sysDiskTerm, mounts);
-          const tb = classifyWriterFilePath(b, sysDiskTerm, mounts);
-          return (tb && tb.cls === wantCls ? 1 : 0) - (ta && ta.cls === wantCls ? 1 : 0);
-        });
-      }
-      const shownFiles = activeFiles.slice(0, 6);
-      return { w, idx, wTarget, catCls, catLabel, isHot, mainVal, subVal, shownFiles };
-    });
-
-    // 非实时周期下，若条目顺序、累计主值与活跃文件均未变化，仅原地刷新副标签速率文字，避免 DOM 重建打断悬停提示与选中状态
-    const structKey = viewKey + "|" + matchedList.length + "|" + prepared.map((p) =>
-      p.w.name + "\t" + (p.w.container || "") + "\t" + p.wTarget + "\t" + p.mainVal + "\t" + p.shownFiles.join(",")
-    ).join("\n");
-    if (period !== "live" && state.writersLastViewKey === viewKey && state.writersLastStructKey === structKey) {
-      const subEls = host.querySelectorAll("[data-writer-sub]");
-      if (subEls.length === prepared.length) {
-        prepared.forEach((p, i) => {
-          if (subEls[i].textContent !== p.subVal) subEls[i].textContent = p.subVal;
-        });
-        return;
-      }
-    }
-
-    const truncFootHtml = matchedList.length > list.length
-      ? '<div class="writers-trunc-foot">已展示按写入量排序的前 ' + list.length + " 项，当前分类共追踪 " + matchedList.length + " 项</div>"
-      : "";
-    const nextHtml = prepared.map((p) => {
-      const { w, idx, wTarget, catCls, catLabel, isHot, mainVal, subVal, shownFiles } = p;
-      let targetPillHtml = "";
-      if (wTarget === "mixed") {
-        targetPillHtml = '<span class="writer-target-pill mixed" title="该进程同时打开了系统盘与用户硬盘写入文件；Linux 内核按进程统一统计总写入，右侧数值为双盘合计，并非全部消耗系统盘">同时写双盘</span>';
-      } else if (target === "all") {
-        if (wTarget === "sysdisk") {
-          targetPillHtml = '<span class="writer-target-pill sys" title="落盘至系统盘/eMMC">系统盘</span>';
-        } else if (wTarget === "datadisk") {
-          targetPillHtml = '<span class="writer-target-pill pool" title="落盘至用户硬盘/存储池">用户盘</span>';
-        }
-      }
-      const fmtDispPath = (fp) => String(fp || "").replace(/[0-9a-f]{64}/gi, (m) => m.slice(0, 12) + "…");
-      const isContainerProc = /^(?:容器|LXC )/i.test(String(w.container || "").trim());
-      let filesHtml = "";
-      if (shownFiles.length) {
-        if (target === "sysdisk" || target === "datadisk") {
-          const otherCls = target === "sysdisk" ? "pool" : "sys";
-          const primaryFiles = [];
-          const otherFiles = [];
-          shownFiles.forEach((fp) => {
-            // 容器进程在非 mixed 状态下已由内核 mnt_id 确认落盘目标，不用宿主机路径正则把容器内路径（如 /var/log/...）错标成「另写系统盘」
-            const tag = (isContainerProc && wTarget !== "mixed")
-              ? null
-              : classifyWriterFilePath(fp, sysDiskTerm, mounts);
-            if (tag && tag.cls === otherCls) otherFiles.push({ fp, tag });
-            else primaryFiles.push({ fp, tag });
-          });
-          const primaryRows = primaryFiles.slice(0, 3).map(({ fp, tag }) => {
-            const tagHtml = tag ? '<span class="writer-path-tag ' + tag.cls + '" title="' + escapeHtml(tag.tip) + '">' + escapeHtml(tag.label) + "</span>" : "";
-            return '<div class="writer-file-row">' + tagHtml + '<span class="writer-file-path" title="' + escapeHtml(fp) + '">↳ ' + escapeHtml(fmtDispPath(fp)) + "</span></div>";
-          }).join("");
-          let otherRow = "";
-          if (otherFiles.length) {
-            const firstPath = fmtDispPath(otherFiles[0].fp);
-            const moreTxt = otherFiles.length > 1 ? " 等 " + otherFiles.length + " 项" : "";
-            const fullList = otherFiles.map((x) => x.fp).join("\n");
-            const noteText = target === "sysdisk"
-              ? "另写用户盘（不耗" + sysDiskTerm + "，右上为双盘合计）：" + firstPath + moreTxt
-              : "另写" + sysDiskTerm + "（右上为双盘合计）：" + firstPath + moreTxt;
-            otherRow = '<div class="writer-mixed-note" title="' + escapeHtml("同时写入另一块盘的路径（内核按单进程统一统计总字节）：\n" + fullList) + '">' + escapeHtml(noteText) + "</div>";
-          }
-          filesHtml = '<div class="writer-files">' + primaryRows + otherRow + "</div>";
-        } else {
-          filesHtml = '<div class="writer-files">' + shownFiles.slice(0, 3).map((fp) => {
-            const tag = (isContainerProc && wTarget !== "mixed")
-              ? null
-              : classifyWriterFilePath(fp, sysDiskTerm, mounts);
-            const tagHtml = tag ? '<span class="writer-path-tag ' + tag.cls + '" title="' + escapeHtml(tag.tip) + '">' + escapeHtml(tag.label) + "</span>" : "";
-            return '<div class="writer-file-row">' + tagHtml + '<span class="writer-file-path" title="' + escapeHtml(fp) + '">↳ ' + escapeHtml(fmtDispPath(fp)) + "</span></div>";
-          }).join("") + "</div>";
-        }
-      }
-      return (
-        '<div class="writer-item">' +
+      const fallback = archive ? "所选日期暂无整机进程写入记录" :
+        available ? "当前周期暂无已采集的进程写入记录" : "当前无法采集宿主机进程写入";
+      const emptyText = rows.length ? "此筛选下暂无匹配进程" : (snap && snap.note) || fallback;
+      html = '<div class="empty-inline">' + escapeHtml(emptyText) + '</div>';
+    } else {
+      html = list.map(({ writer: w, scope }, idx) => {
+        const category = w.category === "docker" ? "docker" : w.category === "system" ? "system" : "";
+        const categoryName = w.container || (category === "docker" ? "容器" : category === "system" ? "系统服务" : "进程");
+        const liveRate = live ? Number(w.write_bytes_per_sec) || 0 : 0;
+        const { num, unit } = fmtBytesParts(Number(w.period_write_bytes) || 0);
+        const value = live ? fmtBytesPerSec(liveRate) : num + " " + unit;
+        const paths = (live ? w.observed_files || [] : archive ? w.active_files || [] : []).slice(0, 3);
+        const files = paths.length ? '<div class="writer-files">' + paths.map((path) => {
+          const preview = path.replace(/[0-9a-f]{64}/gi, (id) => id.slice(0, 12) + "…");
+          return '<span class="writer-file-path" title="' + escapeHtml(path) + '">' + escapeHtml(preview) + '</span>';
+        }).join("") + '</div>' : "";
+        return '<div class="writer-item">' +
           '<div class="writer-top">' +
             '<div class="writer-id">' +
-              '<span class="writer-rank ' + (idx < 3 ? "top" : "") + '">' + (idx + 1) + "</span>" +
-              '<span class="writer-name" title="' + escapeHtml(w.command || w.name) + '">' + escapeHtml(w.name) + "</span>" +
-              '<span class="writer-cat ' + catCls + '">' + escapeHtml(catLabel) + "</span>" +
-              targetPillHtml +
-            "</div>" +
-            '<div class="writer-rate-wrap">' +
-              '<span class="writer-rate ' + (isHot ? "hot" : "") + '">' + escapeHtml(mainVal) + "</span>" +
-              '<span class="writer-total" data-writer-sub="' + idx + '">' + escapeHtml(subVal) + "</span>" +
-            "</div>" +
-          "</div>" +
-          filesHtml +
-        "</div>"
-      );
-    }).join("") + truncFootHtml;
+              '<span class="writer-rank ' + (idx < 3 ? "top" : "") + '">' + (idx + 1) + '</span>' +
+              '<span class="writer-name" title="' + escapeHtml(w.command || w.name) + '">' + escapeHtml(w.name) + '</span>' +
+              '<div class="writer-tags">' +
+                '<span class="writer-cat ' + category + '" title="' + escapeHtml(categoryName) + '">' + escapeHtml(categoryName) + '</span>' +
+                '<span class="writer-target-pill">' + escapeHtml(scope.label) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<span class="writer-rate ' + (liveRate >= 50 * 1024 ? "hot" : "") + '">' + escapeHtml(value) + '</span>' +
+          '</div>' + files +
+        '</div>';
+      }).join("");
+      if (matched.length > list.length) {
+        html += '<div class="writers-trunc-foot">显示前 ' + list.length + ' 项，当前榜单匹配 ' + matched.length + ' 项</div>';
+      }
+    }
 
+    const viewKey = period + "|" + state.writersDate + "|" + target;
     const sameView = state.writersLastViewKey === viewKey;
-    if (!sameView || state.writersLastHtml !== nextHtml) {
-      const prevScrollTop = sameView ? host.scrollTop : 0;
-      host.innerHTML = nextHtml;
-      host.scrollTop = prevScrollTop;
-      state.writersLastHtml = nextHtml;
+    if (!sameView || state.writersLastHtml !== html) {
+      const scrollTop = sameView ? host.scrollTop : 0;
+      host.innerHTML = html;
+      host.scrollTop = scrollTop;
+      state.writersLastHtml = html;
       state.writersLastViewKey = viewKey;
-      state.writersLastStructKey = structKey;
     }
   }
 
@@ -3999,7 +3918,7 @@
 
     if (hideExt4Wear) {
       if (els.wearChartHost) {
-        els.wearChartHost.innerHTML = '<div class="empty-inline">当前未开启寿命年限估算，已隐去基于主观耐写倍数的估算磨损曲线；请结合上方「近 30 天每日写入量」与「历史累计」分区明细查看客观实测数据。</div>';
+        els.wearChartHost.innerHTML = '<div class="empty-inline">当前未开启寿命年限估算，已隐去基于主观耐写倍数的估算磨损曲线；可查看「整盘写入趋势」和「ext4 分区建盘累计」中的独立实测记录。</div>';
       }
       if (els.wearLegendHost) els.wearLegendHost.innerHTML = "";
       if (els.wearTableWrap) els.wearTableWrap.innerHTML = "";
@@ -4148,7 +4067,7 @@
       const extWritten = Number(dev.ext4_total_written_bytes) || 0;
       const rated = (Number(dev.size_bytes) || 0) * state.enduranceFactor;
       const usedP = rated > 0 && extWritten > 0 ? Math.min(100, Math.round((extWritten / rated) * 100)) : null;
-      const uLvl = !showEst ? (isExt4Breaker ? "warn" : "ok") : (usedP == null ? (isExt4Breaker ? "warn" : "unknown") : ((usedP >= 80 || isExt4Breaker) ? "warn" : "ok"));
+      const uLvl = !showEst ? (isExt4Breaker ? "warn" : "unknown") : (usedP == null ? (isExt4Breaker ? "warn" : "unknown") : ((usedP >= 80 || isExt4Breaker) ? "warn" : "ok"));
       lvl = uLvl;
       badgeText = !showEst
         ? (isExt4Breaker ? "探测已熔断" : "ext4 实测追踪")
@@ -4229,9 +4148,9 @@
         ? fmtHoursAsAge(dev.power_on_hours) + (dev.power_on_hours >= 24 ? " (" + dev.power_on_hours.toLocaleString("en-US") + "h)" : "")
         : "—";
       const writtenTxt = dev.total_written_bytes > 0 ? fmtBytesTotal(dev.total_written_bytes) : "—";
-      const tempErrTxt = (dev.temp_c > 0 ? dev.temp_c.toFixed(0) + " °C" : "—") + " · " + (dev.media_errors || 0) + " 错误";
+      const tempErrTxt = (Number.isFinite(dev.temp_c) ? dev.temp_c.toFixed(0) + " °C" : "—") + " · " + (Number.isFinite(dev.media_errors) ? dev.media_errors + " 错误" : "媒体错误未知");
       const modeDesc = [dev.transport_note, dev.role].filter(Boolean).join(" · ") || "系统盘";
-      const critHex = "0x" + (Number(dev.critical_warning) || 0).toString(16).padStart(2, "0");
+      const critHex = Number.isFinite(dev.critical_warning) ? "0x" + dev.critical_warning.toString(16).padStart(2, "0") : "N/A";
       const copyPayload =
         "设备=" + dev.name + (dev.role ? "(" + dev.role + ")" : "") +
         (dev.model ? " 型号=" + dev.model : "") +
@@ -4240,9 +4159,9 @@
         " used=" + (usedP != null ? usedP + "%" : "N/A") +
         (sp != null ? " spare=" + sp + "%" : "") +
         " written=" + writtenTxt +
-        " hours=" + (dev.power_on_hours || 0) +
+        " hours=" + (dev.power_on_hours ?? "N/A") +
         " critical_warning=" + critHex +
-        " media_errors=" + (dev.media_errors || 0) +
+        " media_errors=" + (dev.media_errors ?? "N/A") +
         " 结论=" + badgeText;
 
       els.diagBody.innerHTML =
@@ -4336,10 +4255,10 @@
     const cores = cpu.cores || 0;
 
     if (els.sysUptimePill) {
-      els.sysUptimePill.textContent = "已运行 " + fmtUptime(sys.uptime_seconds) + (cores ? " · " + cores + " 核" : "");
+      els.sysUptimePill.textContent = (sys.uptime_seconds > 0 ? "已运行 " + fmtUptime(sys.uptime_seconds) : "运行时长未采集") + (cores ? " · " + cores + " 核" : "");
     }
     if (els.sysLoadAvgPill) {
-      els.sysLoadAvgPill.textContent = cpu.available
+      els.sysLoadAvgPill.textContent = cpu.load_available
         ? "排队负荷 " + (cpu.load_1 || 0).toFixed(2) + " / " + (cpu.load_5 || 0).toFixed(2) + " / " + (cpu.load_15 || 0).toFixed(2)
         : "排队负荷 —";
     }
@@ -4358,7 +4277,7 @@
         if (els.sysCpuCoresHint) els.sysCpuCoresHint.textContent = cores ? cores + " 核" : "在线";
         if (els.sysCpuBreakSub) {
           els.sysCpuBreakSub.textContent =
-            "用户态 " + (cpu.user_percent || 0).toFixed(1) + "% · 系统 " + (cpu.system_percent || 0).toFixed(1) + "% · 磁盘等待 " + iow.toFixed(1) + "%" + (iow >= 15 ? "（硬盘偏忙）" : "");
+            "用户态 " + (cpu.user_percent || 0).toFixed(1) + "% · 系统 " + (cpu.system_percent || 0).toFixed(1) + "% · 磁盘等待 " + iow.toFixed(1) + "%";
         }
       } else {
         els.sysCpuVal.textContent = "--";
@@ -4403,19 +4322,17 @@
     }
 
     if (els.sysLoadVal) {
-      if (cpu.available) {
-        const l1 = Number(cpu.load_1) || 0;
-        const cap = Math.max(1, cores || 4);
-        const ratioPct = Math.round((l1 / cap) * 100);
-        const lLvl = l1 >= cap * 1.5 ? "crit" : l1 >= cap * 0.85 ? "warn" : l1 >= cap * 0.6 ? "amber" : "ok";
-        const feel = lLvl === "crit" ? "高负载" : lLvl === "warn" ? "偏忙" : lLvl === "amber" ? "中等" : "轻松";
+      if (cpu.load_available) {
+        const l1 = cpu.load_1;
+        const ratioPct = cores > 0 ? Math.round((l1 / cores) * 100) : null;
+        const lLvl = ratioPct === null ? "unknown" : ratioPct >= 150 ? "crit" : ratioPct >= 85 ? "warn" : ratioPct >= 60 ? "amber" : "ok";
         els.sysLoadVal.textContent = l1.toFixed(2);
         els.sysLoadVal.className = "stat-big " + lLvl;
         if (els.sysLoadBarFill) {
-          els.sysLoadBarFill.style.width = Math.min(100, Math.max(0, ratioPct)) + "%";
+          els.sysLoadBarFill.style.width = Math.min(100, ratioPct ?? 0) + "%";
           els.sysLoadBarFill.className = "budget-fill " + lLvl;
         }
-        if (els.sysProcsHint) els.sysProcsHint.textContent = feel + " · 占 " + cap + " 核 " + ratioPct + "%";
+        if (els.sysProcsHint) els.sysProcsHint.textContent = ratioPct === null ? "核心数未采集" : "负荷 / " + cores + " 核 · " + ratioPct + "%";
         if (els.sysLoadSub) els.sysLoadSub.textContent = "5分钟 " + (cpu.load_5 || 0).toFixed(2) + " · 15分钟 " + (cpu.load_15 || 0).toFixed(2) + (cpu.total_procs ? " · 进程 " + cpu.total_procs : "");
       } else {
         els.sysLoadVal.textContent = "--";
@@ -4444,8 +4361,6 @@
       }
     }
 
-    const zones = th.zones || [];
-    const fans = th.fans || [];
     if (els.sysTempSummarySub) {
       if (net.available) {
         const totalNet = (Number(net.rx_bytes_per_sec) || 0) + (Number(net.tx_bytes_per_sec) || 0);
@@ -4456,17 +4371,26 @@
       }
     }
 
-    // 多系列实时负载与网络曲线
-    const pts = sys.series || [];
+    if (state.systemHistoryPeriod === "live") renderLiveSystemCharts(sys);
+    renderThermalCard(th, sys.disks || []);
+    renderFansCard(th);
+  }
+
+  function renderLiveSystemCharts(sys) {
+    els.sysNetChartTitle.textContent = "主机网络吞吐速率（RX / TX）";
+    const pts = (sys && sys.series) || [];
+    const timeScale = pts.length > 1 ? [pts[0].t, pts.at(-1).t] : null;
     if (els.sysLoadChartHost) {
       const loadSeries = [
-        { name: "CPU 总负载", color: "var(--cat-1)", isPrimary: true, points: pts.map((p) => ({ t: p.t, val: Number(p.cpu_pct) || 0 })) },
-        { name: "用户态 User", color: "var(--cat-3)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: Number(p.user_pct) || 0 })) },
-        { name: "I/O 等待 IOWait", color: "var(--cat-2)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: Number(p.iowait_pct) || 0 })) },
-        { name: "内存占用率", color: "var(--cat-6)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: Number(p.mem_pct) || 0 })) },
+        { name: "CPU 总负载", color: "var(--cat-1)", isPrimary: true, points: pts.map((p) => ({ t: p.t, val: p.cpu_pct ?? null })) },
+        { name: "用户态 User", color: "var(--cat-3)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: p.user_pct ?? null })) },
+        { name: "I/O 等待 IOWait", color: "var(--cat-2)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: p.iowait_pct ?? null })) },
+        { name: "内存占用率", color: "var(--cat-6)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: p.mem_pct ?? null })) },
       ];
       renderTimeSeriesCard({
         key: "sysload",
+        allowGaps: true,
+        timeScale,
         compact: false,
         chartHost: els.sysLoadChartHost,
         legendHost: els.sysLoadLegendHost,
@@ -4482,11 +4406,13 @@
 
     if (els.sysNetChartHost) {
       const netSeries = [
-        { name: "下行接收 (RX)", color: "var(--cat-3)", isPrimary: true, points: pts.map((p) => ({ t: p.t, val: Number(p.rx_bps) || 0 })) },
-        { name: "上行发送 (TX)", color: "var(--cat-1)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: Number(p.tx_bps) || 0 })) },
+        { name: "下行接收 (RX)", color: "var(--cat-3)", isPrimary: true, points: pts.map((p) => ({ t: p.t, val: p.rx_bps ?? null })) },
+        { name: "上行发送 (TX)", color: "var(--cat-1)", isPrimary: false, points: pts.map((p) => ({ t: p.t, val: p.tx_bps ?? null })) },
       ];
       renderTimeSeriesCard({
         key: "sysnet",
+        allowGaps: true,
+        timeScale,
         compact: false,
         chartHost: els.sysNetChartHost,
         legendHost: els.sysNetLegendHost,
@@ -4497,429 +4423,473 @@
         ariaLabel: "主机网络接口实时吞吐速率曲线",
       });
     }
-
-    renderThermalCard(zones, th && th.note);
-    renderFansCard(fans, th && th.note);
   }
 
-  function splitSensorName(raw) {
-    const s = String(raw || "").trim();
-    if (!s) return { title: "未知传感器", chip: "" };
-    const idx = s.indexOf("·");
-    if (idx > 0) {
-      return {
-        chip: s.slice(0, idx).trim(),
-        title: s.slice(idx + 1).trim() || s,
+  const SYSTEM_PERIOD_LABELS = { live: "实时", today: "今日", "24h": "过去 24 小时", "7d": "近 7 天", "30d": "近 30 天" };
+  const LOAD_HISTORY_SERIES = [
+    { name: "CPU 总负载", color: "var(--cat-1)", metric: "cpu", coverage: "cpu_seconds" },
+    { name: "用户态", color: "var(--cat-3)", metric: "user", coverage: "cpu_seconds" },
+    { name: "I/O 等待", color: "var(--cat-2)", metric: "iowait", coverage: "cpu_seconds" },
+    { name: "内存占用率", color: "var(--cat-6)", metric: "mem", coverage: "mem_seconds" },
+  ];
+  const NET_HISTORY_SERIES = [
+    { name: "下行接收 (RX)", color: "var(--cat-3)", metric: "rx_bytes", coverage: "network_seconds" },
+    { name: "上行发送 (TX)", color: "var(--cat-1)", metric: "tx_bytes", coverage: "network_seconds" },
+  ];
+
+  function formatHistoryCoverage(seconds) {
+    if (!(seconds > 0)) return "无记录";
+    const wholeMinutes = Math.floor(seconds / 60);
+    if (!wholeMinutes) return "不足 1 分钟";
+    const days = Math.floor(wholeMinutes / (24 * 60));
+    const hours = Math.floor(wholeMinutes / 60) % 24;
+    const minutes = wholeMinutes % 60;
+    return [days && days + " 天", hours && hours + " 小时", minutes && minutes + " 分钟"].filter(Boolean).join(" ");
+  }
+
+  function telemetryTable(caption, headers, rows, legendColors) {
+    return '<table class="data-table"><caption class="visually-hidden">' + escapeHtml(caption) + '</caption><thead><tr>' +
+      headers.map((head) => '<th scope="col">' + escapeHtml(head) + '</th>').join("") + '</tr></thead><tbody>' +
+      rows.map(([label, ...cells], i) => '<tr><th scope="row">' +
+        (legendColors ? '<span class="legend-stroke" style="background:' + legendColors[i] + '" aria-hidden="true"></span> ' : '') +
+        escapeHtml(label) + '</th>' + cells.map((cell) => '<td>' + escapeHtml(cell) + '</td>').join("") + '</tr>').join("") +
+      '</tbody></table>';
+  }
+
+  function renderSystemHistory(data) {
+    const period = state.systemHistoryPeriod;
+    const summary = (data && data.summary) || {};
+    const buckets = (data && data.buckets) || [];
+    const hasHistory = Boolean(data && data.started_at && data.ended_at);
+    els.sysNetChartTitle.textContent = "主机网络流量（RX / TX）";
+    const renderMetric = (defs, hosts, network) => {
+      const { chart, legend, table, badge } = hosts;
+      const unit = network ? "bytes" : "pct";
+      const getValue = (point, def, peak = false) => {
+        const value = point[network ? def.metric : def.metric + (peak ? "_peak" : "_avg")];
+        return point[def.coverage] > 0 && Number.isFinite(value) ? value : null;
       };
-    }
-    const sp = s.match(/^([a-zA-Z0-9_-]+)\s+((?:fan|temp|in|pwm)\d+)$/i);
-    if (sp) {
-      return {
-        chip: sp[1],
-        title: sp[2],
-      };
-    }
-    return { title: s, chip: "" };
-  }
-
-  const THERMAL_COMPACT_LIMIT = 6;
-  const CPU_CORE_ZONE_RE = /\bcore\s*\d+\b/i;
-
-  function thermalZonePriority(z) {
-    const temp = Number(z && z.temp_c) || 0;
-    // 任何偏温/过热传感器（>= 65°C）永远置顶，确保折叠态绝不隐藏异常温区
-    if (temp >= 65) return 0;
-    const raw = String((z && z.name) || "").toLowerCase();
-    if (raw.includes("package id") || raw.includes("cpu_thermal") || raw.includes("tctl") || raw.includes("tdie") || raw.includes("k10temp")) {
-      return 10;
-    }
-    if (raw.includes("nvme") && raw.includes("composite")) {
-      return 18;
-    }
-    if (/(?:nct\d|it8\d|f718|lm\d|pch|soc|主板|供电|vrm)/.test(raw) && !/\btemp[2-9]\b/.test(raw)) {
-      return 24;
-    }
-    if (raw.includes("x86_pkg_temp") || raw.includes("tcpu")) {
-      return 32;
-    }
-    if (CPU_CORE_ZONE_RE.test(raw)) {
-      return 85;
-    }
-    if (raw.includes("nvme") && /sensor\s*\d/.test(raw)) {
-      return 62;
-    }
-    if (/\btemp[2-9]\b/.test(raw)) {
-      return 50;
-    }
-    if (raw.includes("acpitz") || raw.includes("int3400") || raw.includes("iwlwifi") || /\bsen\d\b/.test(raw)) {
-      return 74;
-    }
-    return 42;
-  }
-
-  function rankThermalZones(zones) {
-    const list = (zones || []).slice();
-    // 若已存在明确的 CPU 封装主温区（如 coretemp Package id 0 / k10temp），把重复的 x86_pkg_temp / TCPU_PCI 降至主板/NVMe 之后，
-    // 避免默认折叠的核心温区里 CPU 自己占满 3 个格子把主板芯片与 NVMe 挤到折叠区。
-    const hasPrimaryPkg = list.some((z) => {
-      const r = String((z && z.name) || "").toLowerCase();
-      return r.includes("package id") || r.includes("cpu_thermal") || r.includes("tctl") || r.includes("tdie") || r.includes("k10temp");
-    });
-    const effPri = (z) => {
-      const p = thermalZonePriority(z);
-      if (hasPrimaryPkg && p === 32) return 58;
-      return p;
+      const series = defs.map((def) => ({
+        ...def,
+        points: buckets.map((point) => ({ t: point.started_at, end: point.ended_at, val: getValue(point, def) })),
+      }));
+      renderTimeSeriesCard({
+        key: network ? "sysnet-history" : "sysload-history", chartHost: chart, series, unitType: unit,
+        allowGaps: true, timeScale: hasHistory ? [data.started_at, data.ended_at] : null,
+        xFormat: "date", yFixedMax: network ? undefined : 100,
+        ariaLabel: network ? "主机分时已测流量走势" : "CPU 与内存分时均值曲线",
+        emptyText: network ? "该时段暂无网络流量记录" : "该时段暂无 CPU 与内存记录",
+      });
+      badge.textContent = SYSTEM_PERIOD_LABELS[period];
+      const headers = network ? ["方向", "已测流量", "覆盖时长"] : ["指标", "均值", "采样峰值", "覆盖时长"];
+      const summaryRows = defs.map((def) => [def.name, fmtSeriesVal(getValue(summary, def), unit),
+        ...(network ? [] : [fmtSeriesVal(getValue(summary, def, true), unit)]), formatHistoryCoverage(summary[def.coverage])]);
+      legend.innerHTML = telemetryTable(network ? "主机流量汇总" : "负载与内存汇总", headers, summaryRows, defs.map((def) => def.color));
+      const detailHeaders = ["时段", ...defs.map((def) => def.name), ...(network ? ["流量覆盖"] : ["CPU 覆盖", "内存覆盖"])];
+      const detailRows = buckets.slice().reverse().map((point) => [
+        fmtDateTime(point.started_at) + " – " + fmtDateTime(point.ended_at),
+        ...defs.map((def) => fmtSeriesVal(getValue(point, def), unit)),
+        ...(network ? [formatHistoryCoverage(point.network_seconds)] : [formatHistoryCoverage(point.cpu_seconds), formatHistoryCoverage(point.mem_seconds)]),
+      ]);
+      table.innerHTML = detailRows.length ? telemetryTable(network ? "主机分时流量" : "分时负载与内存均值", detailHeaders, detailRows) : "";
     };
-    return list.sort((a, b) => {
-      const pa = effPri(a);
-      const pb = effPri(b);
-      if (pa !== pb) return pa - pb;
-      const ta = Number(a && a.temp_c) || 0;
-      const tb = Number(b && b.temp_c) || 0;
-      if (tb !== ta) return tb - ta;
-      return String((a && a.name) || "").localeCompare(String((b && b.name) || ""));
+    renderMetric(LOAD_HISTORY_SERIES, {
+      chart: els.sysLoadChartHost, legend: els.sysLoadLegendHost, table: els.sysLoadTableWrap, badge: els.sysLoadWindowBadge,
+    }, false);
+    renderMetric(NET_HISTORY_SERIES, {
+      chart: els.sysNetChartHost, legend: els.sysNetLegendHost, table: els.sysNetTableWrap, badge: els.sysNetWindowBadge,
+    }, true);
+    const notice = hasHistory ?
+      (data.demo ? "演示数据 · " : "") + (period === "today" ? "今日按采集端时区统计。" : "") +
+      "空白时段表示缺测。" + (data.bucket_precision_seconds ? "跨越窗口起点的不完整分段未计入。" : "") : "";
+    if (els.systemHistoryNotice.textContent !== notice) els.systemHistoryNotice.textContent = notice;
+  }
+
+  function setSystemHistoryLoading(loading) {
+    els.systemTimeseries.setAttribute("aria-busy", String(loading));
+    [els.sysLoadChartHost, els.sysLoadLegendHost, els.sysLoadTableWrap,
+      els.sysNetChartHost, els.sysNetLegendHost, els.sysNetTableWrap].forEach((el) => el.toggleAttribute("inert", loading));
+  }
+
+  function loadSystemHistory(force) {
+    const period = state.systemHistoryPeriod;
+    if (period === "live" || !els.systemTimeseries || (!force && Date.now() - state.systemHistoryLastFetch < 60000)) return;
+    state.systemHistoryLastFetch = Date.now();
+    const request = ++state.systemHistoryRequest;
+    if (state.systemHistoryShown !== period) {
+      setSystemHistoryLoading(true);
+      els.systemHistoryNotice.textContent = "正在读取" + SYSTEM_PERIOD_LABELS[period] + "记录…";
+    }
+    fetch("/api/system-history?period=" + period, { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
+      .then((data) => {
+        if (request !== state.systemHistoryRequest) return;
+        if (data.period !== period) throw new Error("Unexpected history period");
+        state.systemHistoryShown = period;
+        renderSystemHistory(data);
+      })
+      .catch(() => {
+        if (request !== state.systemHistoryRequest || document.body.classList.contains("auth-locked")) return;
+        const cached = state.systemHistoryShown === period;
+        if (!cached) {
+          state.systemHistoryShown = "";
+          renderSystemHistory(null);
+        }
+        els.systemHistoryNotice.textContent = cached ? "刷新失败，显示上次加载的记录。" : "历史数据加载失败，稍后将重试。";
+      })
+      .finally(() => {
+        if (request === state.systemHistoryRequest) setSystemHistoryLoading(false);
+      });
+  }
+
+  function loadContainerTraffic(force) {
+    if (!els.containerTrafficDetails || !els.containerTrafficDetails.open || (!force && Date.now() - state.containerTrafficLastFetch < 60000)) return;
+    state.containerTrafficLastFetch = Date.now();
+    const period = state.systemHistoryPeriod === "live" ? "today" : state.systemHistoryPeriod;
+    const request = ++state.containerTrafficRequest;
+    els.containerTrafficPeriod.textContent = "· " + SYSTEM_PERIOD_LABELS[period];
+    if (state.containerTrafficShown !== period) {
+      els.containerTrafficTable.hidden = true;
+      els.containerTrafficExcluded.hidden = true;
+      els.containerTrafficNotice.textContent = "正在读取容器流量…";
+    }
+    fetch("/api/container-traffic?period=" + period, { cache: "no-store" })
+      .then((response) => { if (!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
+      .then((data) => {
+        if (request !== state.containerTrafficRequest) return;
+        if (data.period !== period) throw new Error("Unexpected container traffic period");
+        state.containerTrafficShown = period;
+        const reasons = {
+          host_network: "使用宿主网络，无法按容器归属",
+          shared_network: "共享网络命名空间，无法单独归属",
+          no_network: "没有独立网卡读数",
+          stats_unavailable: "无法核实独立网卡计数",
+        };
+        const rows = (data.rows || []).map((row) => [row.name,
+          row.tracked_seconds > 0 ? fmtBytesTotal(row.rx_bytes) : "—",
+          row.tracked_seconds > 0 ? fmtBytesTotal(row.tx_bytes) : "—", formatHistoryCoverage(row.tracked_seconds)]);
+        const excluded = (data.excluded || []).map((row) => '<li>' + escapeHtml(row.name) + ' · ' +
+          escapeHtml(reasons[row.reason] || "该容器无可单独归属的读数") + '</li>').join("");
+        const status = !data.enabled && !data.demo ? "容器流量采集未启用。" :
+          data.status === "unavailable" ? "Docker 采样暂不可用。" :
+          !rows.length ? "该时段暂无容器流量记录。" :
+          "Docker 容器网卡计数，包含局域网及容器间流量。";
+        const notice = (data.demo ? "演示数据 · " : "") + status +
+          (data.enabled && !data.demo && rows.length ? "采样间短暂共享的流量可能计入所属容器。" : "") +
+          (data.status === "partial" ? "部分采样或历史记录可能缺失。" : "") +
+          (data.boundary_skipped ? "跨越所选周期边界的采样段未计入。" : "");
+        if (els.containerTrafficNotice.textContent !== notice) els.containerTrafficNotice.textContent = notice;
+        setHtmlIfChanged(els.containerTrafficTable, rows.length ? telemetryTable("容器网卡流量", ["容器", "接收 (RX)", "发送 (TX)", "覆盖时长"], rows) : "");
+        els.containerTrafficTable.hidden = !rows.length;
+        setHtmlIfChanged(els.containerTrafficExcluded, excluded);
+        els.containerTrafficExcluded.hidden = !excluded;
+      })
+      .catch(() => {
+        if (request !== state.containerTrafficRequest || document.body.classList.contains("auth-locked")) return;
+        els.containerTrafficNotice.textContent = state.containerTrafficShown === period ? "刷新失败，显示上次加载的记录。" : "容器流量加载失败。";
+      });
+  }
+
+  function splitSensorName(name) {
+    const raw = String(name || "").trim();
+    const split = raw.indexOf("·");
+    if (split > 0) return { chip: raw.slice(0, split).trim(), label: raw.slice(split + 1).trim() };
+    const legacy = raw.match(/^([\w.-]+)\s+((?:fan|temp)\d+)$/i);
+    return legacy ? { chip: legacy[1], label: legacy[2] } : { chip: "", label: raw };
+  }
+
+  function cpuTemperatureChannel(zone) {
+    const { chip, label, source } = zone;
+    const raw = label.toLowerCase();
+    if (source === "hwmon" && chip === "coretemp") {
+      const pkg = raw.match(/^package id (\d+)$/);
+      if (pkg) return { key: "package:" + pkg[1], label: "封装 " + pkg[1], priority: 0 };
+    }
+    if (source === "hwmon" && /^k10temp(?:#\d+)?$/.test(chip) && /^(tdie|tctl)$/.test(raw)) {
+      const controller = zone.channel ? zone.channel.split("/")[0] : zone.displayChip || chip;
+      return { key: "socket:" + controller, label, priority: raw === "tdie" ? 0 : 1 };
+    }
+    if (source === "thermal" && /^(x86_pkg_temp|cpu[-_]thermal)(?: #\d+)?$/.test(raw)) {
+      return { key: "zone:" + zone.name, label: zone.name, priority: 2 };
+    }
+    // Preserve the firmware label. These inputs are CPU-related and may differ from the package reading.
+    if ((source === "thermal" && /^tcpu_pci(?: #\d+)?$/.test(raw)) ||
+        (source === "hwmon" && chip === "nct6775" && raw === "cputin")) {
+      return { key: "zone:" + zone.name, label: zone.name, priority: 3 };
+    }
+    return null;
+  }
+
+  function boardTemperatureChannel(zone) {
+    const label = zone.label.toLowerCase();
+    if (/^(mainboard|motherboard|board|主板)$/.test(label) || (zone.source === "hwmon" &&
+        (label === "system" || (zone.chip === "nct6775" && label === "systin")))) {
+      return { key: "board", label: "主板温区" };
+    }
+    if (/^pch(?:[_ -][a-z0-9]+)?$/.test(label)) {
+      return { key: "pch", label: "PCH 芯片组" };
+    }
+    if (/^(vrm|(?:cpu |soc )vrm|主板供电)$/.test(label)) return { key: label, label: zone.label };
+    return null;
+  }
+
+  function thermalSampleTime(sampledAt) {
+    if (!sampledAt || !Number.isFinite(Date.parse(sampledAt))) return "";
+    return '采集于 <time datetime="' + escapeHtml(sampledAt) + '">' + escapeHtml(fmtDateTime(sampledAt)) + "</time>";
+  }
+
+  function sensorMetadata(parts, sampledAt) {
+    const values = parts.filter(Boolean).map(escapeHtml);
+    const time = thermalSampleTime(sampledAt);
+    if (time) values.push(time);
+    return values.join(" · ");
+  }
+
+  function temperatureStatus(temp, warning, critical, criticalLabel, warningLabel = "偏温") {
+    if (temp >= critical) return { level: "crit", status: criticalLabel };
+    if (temp >= warning) return { level: "warn", status: warningLabel };
+    return {};
+  }
+
+  function diskTemperatureStatus(disk, temp) {
+    const threshold = disk.kind === "NVMe SSD"
+      ? Number(state.settings && state.settings.temp_warn_nvme) || 65
+      : Number(state.settings && state.settings.temp_warn_hdd) || 52;
+    return temperatureStatus(temp, threshold, threshold + 10, "高温");
+  }
+
+  const temperatureSkipLabels = {
+    standby: "休眠跳过",
+    excluded: "已排除",
+    usb_skipped: "USB 避让",
+    breaker_timeout: "探测熔断",
+    breaker_unsupported: "探测熔断",
+  };
+
+  function buildTemperatureGroups(thermal, disks) {
+    const disksByDevice = new Map(disks.map((disk) => [disk.device, disk]));
+    const zones = [];
+    const cpu = new Map();
+    const board = new Map();
+    const driveSensors = new Map();
+    const controllers = new Map();
+    const hotDevices = new Set();
+    for (const reading of thermal.zones || []) {
+      if (!Number.isFinite(reading.temp_c) || reading.temp_c <= 0) continue;
+      const disk = reading.device && disksByDevice.get(reading.device);
+      if (disk && temperatureSkipLabels[disk.skip_reason]) continue;
+      const name = splitSensorName(reading.name);
+      const zone = { ...reading, chip: reading.chip || name.chip, label: reading.label || name.label, displayChip: name.chip };
+      const cpuChannel = cpuTemperatureChannel(zone);
+      const boardChannel = boardTemperatureChannel(zone);
+      const primary = /\/temp1_input$/.test(zone.channel || "");
+      const composite = zone.chip === "nvme" && (primary || /^composite$/i.test(zone.label));
+      const cpuRelated = cpuChannel || (zone.source === "hwmon" && /^(coretemp|k10temp)(?:#\d+)?$/.test(zone.chip));
+      let status = temperatureStatus(zone.temp_c, 65, 80, "高温参考", "偏温参考");
+      if (zone.chip === "nvme") status = diskTemperatureStatus({ kind: "NVMe SSD" }, zone.temp_c);
+      if (disk) status = diskTemperatureStatus(disk, zone.temp_c);
+      if (cpuRelated && (!cpuChannel || cpuChannel.priority < 3)) status = temperatureStatus(zone.temp_c, 65, 80, "过热");
+      zone.row = { temp: zone.temp_c, source: zone.source, ...status };
+      zones.push(zone);
+      if (disk && status.level) hotDevices.add(disk.device);
+      if (cpuChannel) {
+        const existing = cpu.get(cpuChannel.key);
+        if (!existing || existing.priority > cpuChannel.priority) cpu.set(cpuChannel.key, { ...cpuChannel, zone });
+      }
+      if (boardChannel && !board.has(boardChannel.key)) board.set(boardChannel.key, { ...boardChannel, zone });
+      if (zone.device && (composite || (zone.chip === "drivetemp" && primary))) driveSensors.set(zone.channel, zone);
+      if (zone.controller && composite && !controllers.has(zone.controller)) controllers.set(zone.controller, zone);
+    }
+
+    const shownZones = new Set();
+    const showZone = (zone, label) => {
+      shownZones.add(zone);
+      const meta = zone.row.level ? sensorMetadata([zone.source, zone.channel], thermal.sampled_at) : "";
+      return { ...zone.row, label, meta };
+    };
+    // Named packages take precedence over generic thermal zones and separately labelled board inputs.
+    const cpuRows = [...cpu.values()];
+    const bestCPUPriority = Math.max(1, Math.min(...cpuRows.map((row) => row.priority)));
+    const groups = {
+      cpu: cpuRows.filter((row) => row.priority <= bestCPUPriority).map(({ zone, label }) => showZone(zone, label)),
+      board: [...board.values()].map(({ zone, label }) => showZone(zone, label)),
+      hdd: [],
+      ssd: [],
+      other: [],
+    };
+    const representedDisks = new Set();
+    const smartDetails = [];
+    for (const disk of disks) {
+      if (!disk.device) continue;
+      const group = disk.kind === "HDD" ? "hdd" : /\bSSD\b/i.test(disk.kind || "") ? "ssd" : "other";
+      const skip = temperatureSkipLabels[disk.skip_reason];
+      if (!skip && disk.temp_source !== "hwmon" && Number.isFinite(disk.temp_c)) {
+        const entry = { label: disk.device, temp: disk.temp_c, source: "SMART", digits: 0, ...diskTemperatureStatus(disk, disk.temp_c) };
+        const meta = sensorMetadata(["SMART"], disk.temp_sampled_at);
+        groups[group].push(hotDevices.has(disk.device) ? { ...entry, meta } : entry);
+        smartDetails.push({ ...entry, meta });
+        representedDisks.add(disk.device);
+        continue;
+      }
+      const fallback = disk.temp_source === "hwmon" && driveSensors.get(disk.temp_channel);
+      if (!skip && fallback) {
+        groups[group].push({ ...showZone(fallback, disk.device), temp: disk.temp_c,
+          ...diskTemperatureStatus(disk, disk.temp_c), meta: sensorMetadata(["hwmon", disk.temp_channel], disk.temp_sampled_at) });
+        representedDisks.add(disk.device);
+      } else if (group !== "other") {
+        groups[group].push({ label: disk.device, status: skip || "未读取" });
+      }
+    }
+    for (const [controller, zone] of controllers) {
+      if (!representedDisks.has(zone.device)) groups.ssd.push(showZone(zone, "/dev/" + controller + " 控制器"));
+    }
+
+    const zoneDetails = [];
+    const alerts = [];
+    for (const zone of zones) {
+      const label = [zone.device, zone.name].filter(Boolean).join(" · ");
+      const source = [zone.source, zone.channel];
+      zoneDetails.push({ ...zone.row, label, meta: sensorMetadata(source) });
+      if (zone.row.level && !shownZones.has(zone)) {
+        alerts.push({ ...zone.row, label, meta: sensorMetadata(source, thermal.sampled_at) });
+      }
+    }
+    alerts.sort((a, b) => b.temp - a.temp);
+    return { groups, details: smartDetails.concat(zoneDetails), alerts, hasZones: zones.length > 0 };
+  }
+
+  function temperatureRows(rows) {
+    return '<ul class="sensor-list" role="list">' + rows.map((row) => {
+      const meta = row.meta || escapeHtml(row.source);
+      return '<li class="sensor-row">' +
+        '<span class="sensor-name">' + escapeHtml(row.label) + (meta ? '<span class="sensor-meta">' + meta + '</span>' : '') + '</span>' +
+        '<span class="sensor-reading ' + (row.level || "") + '">' +
+          (row.temp == null ? '' : '<strong>' + row.temp.toFixed(row.digits ?? 1) + ' <small>°C</small></strong>') +
+          (row.status ? '<span class="sensor-meta">' + escapeHtml(row.status) + '</span>' : '') +
+        '</span>' +
+      '</li>';
+    }).join("") + '</ul>';
+  }
+
+  function renderThermalCard(thermal, disks) {
+    const host = els.sysTempBody;
+    if (!host) return;
+    const { groups, details, alerts, hasZones } = buildTemperatureGroups(thermal, disks);
+    els.sysTempBadge.textContent = details.length
+      ? "最高读数 " + Math.max(...details.map((row) => row.temp)).toFixed(1) + " °C"
+      : "未读取";
+    els.sysTempDetails.hidden = !details.length;
+    els.sysTempDetailsCount.textContent = details.length ? " · " + details.length + " 路" : "";
+    if (!details.length && !disks.length) {
+      host.innerHTML = '<div class="sys-unavailable">未发现可读取的温度传感器</div>';
+      els.sysTempDetailBody.replaceChildren();
+      return;
+    }
+    const alertRows = alerts.length
+      ? '<section class="sensor-group sensor-warnings"><h4>其他温度提醒</h4>' + temperatureRows(alerts) + '</section>'
+      : "";
+    host.innerHTML = alertRows + [["cpu", "CPU"], ["board", "主板"], ["hdd", "机械硬盘"], ["ssd", "固态硬盘"], ["other", "其他设备"]]
+      .filter(([key]) => key !== "other" || groups.other.length)
+      .map(([key, title]) => '<section class="sensor-group"><h4>' + title + '</h4>' +
+        (groups[key].length ? temperatureRows(groups[key]) : '<p class="sensor-meta">未读取</p>') +
+      '</section>').join("");
+    const sampledAt = hasZones ? thermalSampleTime(thermal.sampled_at) : "";
+    els.sysTempDetailBody.innerHTML = (sampledAt ? '<p class="sensor-meta sensor-time">温度传感器' + sampledAt + '</p>' : '') +
+      temperatureRows(details);
+  }
+
+  function buildFanDial() {
+    const blade = "M 52.5 46.2 Q 54.7 34.2, 68.3 26.4 A 33.2 33.2 0 0 1 83.4 36.7 Q 67.4 37.0, 62.0 45.6 Z";
+    const blades = Array.from({ length: 7 }, (_, i) =>
+      '<path class="fan-blade" d="' + blade + '" transform="rotate(' + (i * 360 / 7).toFixed(2) + ' 58 58)"/>'
+    ).join("");
+    return '<svg class="fan-dial" viewBox="0 0 116 116" aria-hidden="true" focusable="false">' +
+      '<circle class="fan-shroud-outer" cx="58" cy="58" r="39"/>' +
+      '<circle class="fan-shroud-cavity" cx="58" cy="58" r="35.6"/>' +
+      '<circle class="fan-duty-track" cx="58" cy="58" r="49" pathLength="100" stroke-dasharray="66.67 100" transform="rotate(150 58 58)"/>' +
+      '<circle class="fan-duty-arc" cx="58" cy="58" r="49" pathLength="100" transform="rotate(150 58 58)" hidden="hidden"/>' +
+      '<g class="fan-impeller">' + blades + '</g>' +
+      '<circle class="fan-hub" cx="58" cy="58" r="12.5"/>' +
+      '<circle class="fan-hub-core" cx="58" cy="58" r="7.2"/>' +
+    '</svg>';
+  }
+
+  const FAN_DIAL = buildFanDial();
+
+  function fanPWM(fan, rpm) {
+    return rpm > 0 && fan.has_pwm && fan.pwm_enable !== 0 ? Math.max(0, Math.min(100, Math.round(Number(fan.pwm_percent) || 0))) : null;
+  }
+
+  function fanReading(rpm, duty, rawDuty, mode) {
+    let status = duty === null ? (rpm > 0 ? "运转中" : "无转速信号") : "PWM " + duty + "%";
+    if (mode === 0) status = "调速关闭";
+    if (rawDuty !== null && mode === 1) status += " · 手动";
+    if (rawDuty !== null && mode >= 2) status += " · 自动";
+    if (rawDuty !== null) status += " · 寄存器 " + rawDuty + "/255";
+    return '<strong>' + rpm.toLocaleString("en-US") + ' <small>RPM</small></strong>' +
+      '<span class="sensor-meta">' + status + '</span>';
+  }
+
+  function fanRows(fans, raw) {
+    return '<ul class="sensor-list" role="list">' + fans.map((fan) => {
+      const parsed = splitSensorName(fan.name);
+      const channel = (fan.channel || "").match(/(?:^|\/)(fan\d+)_input$/);
+      const channelName = channel ? channel[1] : "";
+      const label = fan.label || channelName || parsed.label || "未知通道";
+      const rpm = Math.max(0, Number(fan.rpm) || 0);
+      const duty = fanPWM(fan, rpm);
+      const meta = raw
+        ? sensorMetadata([fan.channel ? "hwmon" : "", fan.channel])
+        : sensorMetadata([parsed.chip || fan.chip, channelName === label ? "" : channelName,
+          fan.label && !/^fan\d+$/i.test(fan.label.trim()) ? "" : "位置未标注"]);
+      return '<li class="sensor-row' + (raw ? '' : ' fan-overview-row') + '">' +
+        (raw ? '' : FAN_DIAL) +
+        '<span class="sensor-name">' + escapeHtml(raw ? fan.name : label) + (meta ? '<span class="sensor-meta">' + meta + '</span>' : '') + '</span>' +
+        '<span class="sensor-reading">' + fanReading(rpm, duty, raw && fan.has_pwm ? (fan.pwm_raw ?? 0) : null, fan.pwm_enable) + '</span>' +
+        '</li>';
+    }).join("") + '</ul>';
+  }
+
+  function renderFanOverview(host, fans) {
+    // Keep the original SVG in place while readings refresh.
+    const key = JSON.stringify(fans.map((fan) => [fan.name, fan.label, fan.chip, fan.channel]));
+    if (host.dataset.fanRows !== key) {
+      host.dataset.fanRows = key;
+      host.innerHTML = fans.length ? fanRows(fans, false) :
+        '<div class="sys-unavailable fan-unavailable">' + FAN_DIAL + '未发现可读的风扇转速信号</div>';
+    }
+    host.querySelectorAll(".fan-overview-row").forEach((row, i) => {
+      const fan = fans[i];
+      const rpm = Math.max(0, Number(fan.rpm) || 0);
+      const duty = fanPWM(fan, rpm);
+      row.classList.toggle("is-spinning", rpm > 0);
+      if (rpm > 0) {
+        // Slow the displayed rotation by 30× and keep small sample fluctuations from resetting its phase.
+        const displayRPM = Math.max(100, Math.round(rpm / 100) * 100);
+        const duration = Math.min(6, Math.max(0.35, 1800 / displayRPM)).toFixed(2) + "s";
+        if (row.style.getPropertyValue("--fan-duration") !== duration) {
+          row.style.setProperty("--fan-duration", duration);
+        }
+      }
+      const arc = row.querySelector(".fan-duty-arc");
+      arc.toggleAttribute("hidden", duty === null || duty === 0);
+      arc.setAttribute("stroke-dasharray", ((duty || 0) * 2 / 3).toFixed(2) + " 100");
+      row.querySelector(".sensor-reading").innerHTML = fanReading(rpm, duty, null, fan.pwm_enable);
     });
   }
 
-  function thermalProfile(temp) {
-    if (temp >= 80) return { lvl: "crit", label: "过热" };
-    if (temp >= 65) return { lvl: "warn", label: "偏温" };
-    if (temp < 45) return { lvl: "ok", label: "凉爽" };
-    return { lvl: "ok", label: "正常" };
-  }
-
-  const FAN_ARC_LEN = 205.25; // 240deg on r=49
-  const FAN_CIRC = 307.88;
-
-  function fanProfile(fan) {
-    const r = Math.max(0, Number(fan && fan.rpm) || 0);
-    const hasPwm = Boolean(fan && fan.has_pwm);
-    const pwmRaw = hasPwm ? Math.max(0, Math.min(255, Math.round(Number(fan.pwm_raw) || 0))) : null;
-    const pwmPct = hasPwm ? Math.max(0, Math.min(100, Math.round(Number(fan.pwm_percent) || 0))) : null;
-    if (r <= 0) {
-      return { rpm: 0, hasPwm, pwmRaw, ratio: 0, pct: hasPwm ? pwmPct : null, lvl: "unknown", label: "停转待机", dur: "0s", stopped: true };
-    }
-    // 叶片视觉动画周期仍按量化转速平滑展示，避免 10~30 RPM 微幅波动导致 CSS animation-duration 相位跳帧
-    const quantRpm = Math.max(600, Math.round(r / 300) * 300);
-    const dur = Math.max(0.6, Math.min(3.4, 2400 / quantRpm)).toFixed(2) + "s";
-    if (!hasPwm) {
-      // 未从内核 hwmon 读到真实 PWM 占空比时，严禁按固定上限转速推算假负载百分比或误标「高载强冷」
-      return { rpm: r, hasPwm: false, pwmRaw: null, ratio: null, pct: null, lvl: "ok", label: "运转中", dur, stopped: false };
-    }
-    const ratio = pwmPct / 100;
-    if (pwmPct < 50) {
-      return { rpm: r, hasPwm: true, pwmRaw, ratio, pct: pwmPct, lvl: "ok", label: "静音低噪", dur, stopped: false };
-    }
-    if (pwmPct < 75) {
-      return { rpm: r, hasPwm: true, pwmRaw, ratio, pct: pwmPct, lvl: "ok", label: "均衡散热", dur, stopped: false };
-    }
-    if (pwmPct < 92) {
-      return { rpm: r, hasPwm: true, pwmRaw, ratio, pct: pwmPct, lvl: "warn", label: "高载强冷", dur, stopped: false };
-    }
-    return { rpm: r, hasPwm: true, pwmRaw, ratio, pct: pwmPct, lvl: "crit", label: "全速强冷", dur, stopped: false };
-  }
-
-  function buildFanTicksSvg() {
-    let ticks = "";
-    for (let i = 0; i <= 12; i++) {
-      const deg = 150 + i * 20;
-      const rad = (deg * Math.PI) / 180;
-      const major = i % 3 === 0;
-      const r1 = major ? 52.4 : 53.6;
-      const r2 = major ? 56.0 : 55.6;
-      const x1 = (58 + r1 * Math.cos(rad)).toFixed(1);
-      const y1 = (58 + r1 * Math.sin(rad)).toFixed(1);
-      const x2 = (58 + r2 * Math.cos(rad)).toFixed(1);
-      const y2 = (58 + r2 * Math.sin(rad)).toFixed(1);
-      ticks += '<line class="fan-tick' + (major ? " major" : "") + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"/>';
-    }
-    return ticks;
-  }
-
-  function buildFanBladesSvg() {
-    // 7 片高风压后掠镰刀形工业扇叶（外缘半径 33.2，中央电机毂半径 13.5，严格遵循空气动力学后掠角）
-    let blades = "";
-    const count = 7;
-    const d = "M 52.5 46.2 Q 54.7 34.2, 68.3 26.4 A 33.2 33.2 0 0 1 83.4 36.7 Q 67.4 37.0, 62.0 45.6 Z";
-    for (let i = 0; i < count; i++) {
-      const ang = (i * 360 / count).toFixed(2);
-      blades += '<path class="fan-blade" d="' + d + '" transform="rotate(' + ang + ' 58 58)"/>';
-    }
-    return blades;
-  }
-
-  const FAN_TICKS_SVG = buildFanTicksSvg();
-  const FAN_BLADES_SVG = buildFanBladesSvg();
-
-  function buildFanModuleHtml(fan, idx) {
-    const info = splitSensorName(fan.name);
-    const prof = fanProfile(fan);
-    const showGauge = prof.hasPwm && !prof.stopped;
-    const dashOffset = !showGauge ? FAN_ARC_LEN : (FAN_ARC_LEN * (1 - Math.max(0.03, prof.ratio)));
-    const activeSegs = !showGauge ? 0 : Math.max(1, Math.min(12, Math.round(prof.ratio * 12)));
-    let segsHtml = "";
-    for (let i = 0; i < 12; i++) {
-      const tone = i >= 11 ? "crit" : i >= 9 ? "warn" : "ok";
-      segsHtml += '<span class="fan-seg ' + tone + (i < activeSegs ? " is-on" : "") + '" data-seg-idx="' + i + '"></span>';
-    }
-    const pwmTitle = prof.hasPwm ? ("hwmon 真实 PWM 占空比：" + prof.pwmRaw + " / 255（" + prof.pct + "%）") : "";
-    return (
-      '<div class="fan-module ' + prof.lvl + '" data-fan-idx="' + idx + '" data-fan-key="' + escapeHtml(fan.name) + '">' +
-        '<div class="fan-dial-wrap" aria-hidden="true">' +
-          '<svg class="fan-dial-svg" viewBox="0 0 116 116">' +
-            '<g class="fan-ticks">' + FAN_TICKS_SVG + "</g>" +
-            '<circle class="fan-arc-bg" cx="58" cy="58" r="49" stroke-dasharray="' + FAN_ARC_LEN + " " + FAN_CIRC + '" transform="rotate(150 58 58)"/>' +
-            '<circle class="fan-arc-fill ' + prof.lvl + '" data-role="arc" cx="58" cy="58" r="49" stroke-dasharray="' + FAN_ARC_LEN + " " + FAN_CIRC + '" stroke-dashoffset="' + dashOffset.toFixed(2) + '" style="opacity:' + (showGauge ? "1" : "0") + '" transform="rotate(150 58 58)"/>' +
-            '<circle class="fan-shroud-outer" cx="58" cy="58" r="39"/>' +
-            '<circle class="fan-shroud-cavity" cx="58" cy="58" r="35.6"/>' +
-          "</svg>" +
-          '<svg class="fan-impeller-svg' + (prof.stopped ? " is-stopped" : "") + '" data-role="rotor" viewBox="0 0 116 116" style="--fan-dur:' + prof.dur + '">' +
-            FAN_BLADES_SVG +
-            '<circle class="fan-hub-rim" cx="58" cy="58" r="13.8"/>' +
-            '<circle class="fan-hub-core" cx="58" cy="58" r="10.8"/>' +
-            '<circle class="fan-hub-groove" cx="58" cy="58" r="7.2"/>' +
-            '<circle class="fan-hub-led ' + prof.lvl + '" data-role="led" cx="58" cy="58" r="2.6"/>' +
-          "</svg>" +
-        "</div>" +
-        '<div class="fan-telemetry">' +
-          '<div class="fan-head-row">' +
-            '<div class="fan-name-group">' +
-              '<span class="fan-name" title="' + escapeHtml(fan.name) + '">' + escapeHtml(info.title) + "</span>" +
-              (info.chip ? '<span class="fan-chip-tag">' + escapeHtml(info.chip) + "</span>" : "") +
-            "</div>" +
-            '<span class="fan-state-pill ' + prof.lvl + '" data-role="state">' + escapeHtml(prof.label) + "</span>" +
-          "</div>" +
-          '<div class="fan-rpm-row">' +
-            '<strong class="fan-rpm-num ' + prof.lvl + '" data-role="rpm">' + escapeHtml(prof.rpm.toLocaleString("en-US")) + "</strong>" +
-            '<span class="fan-rpm-unit">RPM</span>' +
-            '<span class="fan-duty-chip" data-role="pct"' + (prof.hasPwm ? ' title="' + escapeHtml(pwmTitle) + '"' : " hidden") + ">" + (prof.hasPwm ? ("PWM " + prof.pct + "%") : "") + "</span>" +
-          "</div>" +
-          '<div class="fan-meter-wrap" data-role="meter"' + (prof.hasPwm ? "" : " hidden") + ">" +
-            '<div class="fan-seg-bar" data-role="segs">' + segsHtml + "</div>" +
-            '<div class="fan-scale-labels"><span>静音</span><span>均衡</span><span>强冷</span></div>' +
-          "</div>" +
-          '<div class="fan-nopwm-note" data-role="nopwm"' + (prof.hasPwm ? " hidden" : "") + ">未暴露 PWM 占空比 · 仅展示实测转速</div>" +
-        "</div>" +
-      "</div>"
-    );
-  }
-
-  function renderFansCard(fans, note) {
+  function renderFansCard(thermal) {
     const host = els.sysFansBody;
     if (!host) return;
-
-    if (els.sysFanBadge) {
-      if (fans.length) {
-        const maxRpm = Math.max(...fans.map((f) => Number(f.rpm) || 0));
-        els.sysFanBadge.textContent = fans.length + " 路 · 最高 " + maxRpm.toLocaleString("en-US") + " RPM";
-      } else {
-        els.sysFanBadge.textContent = "未接入";
-      }
-    }
-    if (els.sysFanModeBadge) {
-      if (fans.length) {
-        const pwmFans = fans.filter((f) => f && f.has_pwm && (Number(f.rpm) || 0) > 0);
-        if (pwmFans.length) {
-          const topPwmFan = pwmFans.reduce((best, cur) => ((Number(cur.pwm_percent) || 0) > (Number(best.pwm_percent) || 0) ? cur : best), pwmFans[0]);
-          const p = fanProfile(topPwmFan);
-          els.sysFanModeBadge.textContent = p.stopped ? p.label : ("PWM " + p.pct + "% · " + p.label);
-        } else {
-          const anySpin = fans.some((f) => (Number(f && f.rpm) || 0) > 0);
-          els.sysFanModeBadge.textContent = anySpin ? "运转中" : "停转待机";
-        }
-      } else {
-        els.sysFanModeBadge.textContent = "独立温控";
-      }
-    }
-
-    if (els.sysThermalFanGrid) {
-      els.sysThermalFanGrid.classList.toggle("is-fan-compact", fans.length <= 1);
-    }
-
-    if (!fans.length) {
-      delete host.dataset.fanSig;
-      host.classList.remove("is-single");
-      host.innerHTML =
-        '<div class="fan-empty-card">' +
-          '<div class="fan-empty-icon" aria-hidden="true">' +
-            '<svg viewBox="0 0 116 116"><circle class="fan-shroud-outer" cx="58" cy="58" r="39"/><circle class="fan-shroud-cavity" cx="58" cy="58" r="35.6"/>' + FAN_BLADES_SVG + '<circle class="fan-hub-rim" cx="58" cy="58" r="13.8"/><circle class="fan-hub-core" cx="58" cy="58" r="10.8"/></svg>' +
-          "</div>" +
-          '<div class="fan-empty-copy">' +
-            "<strong>未检测到可读的风扇转速传感器</strong>" +
-            "<span>" + escapeHtml(note || "部分 NAS 机型由独立 EC/MCU 控制风扇，内核 hwmon 未暴露转速寄存器，不影响设备正常散热。") + "</span>" +
-          "</div>" +
-        "</div>";
-      return;
-    }
-
-    host.classList.toggle("is-single", fans.length === 1);
-    const sig = fans.map((f) => f.name + ":" + (f.has_pwm ? "1" : "0")).join("\x1f");
-    if (host.dataset.fanSig !== sig) {
-      host.dataset.fanSig = sig;
-      host.innerHTML = fans.map((f, idx) => buildFanModuleHtml(f, idx)).join("");
-      return;
-    }
-
-    // 原地增量刷新：保持叶片平滑旋转不跳帧
-    fans.forEach((f, idx) => {
-      const mod = host.querySelector('[data-fan-idx="' + idx + '"]');
-      if (!mod) return;
-      const prof = fanProfile(f);
-      const showGauge = prof.hasPwm && !prof.stopped;
-      mod.className = "fan-module " + prof.lvl;
-      const arc = mod.querySelector('[data-role="arc"]');
-      if (arc) {
-        const dashOffset = !showGauge ? FAN_ARC_LEN : (FAN_ARC_LEN * (1 - Math.max(0.03, prof.ratio)));
-        arc.setAttribute("class", "fan-arc-fill " + prof.lvl);
-        arc.setAttribute("stroke-dashoffset", dashOffset.toFixed(2));
-        arc.style.opacity = showGauge ? "1" : "0";
-      }
-      const rotor = mod.querySelector('[data-role="rotor"]');
-      if (rotor) {
-        rotor.classList.toggle("is-stopped", prof.stopped);
-        if (rotor.style.getPropertyValue("--fan-dur") !== prof.dur) {
-          rotor.style.setProperty("--fan-dur", prof.dur);
-        }
-      }
-      const led = mod.querySelector('[data-role="led"]');
-      if (led) led.setAttribute("class", "fan-hub-led " + prof.lvl);
-      const stateEl = mod.querySelector('[data-role="state"]');
-      if (stateEl) {
-        stateEl.className = "fan-state-pill " + prof.lvl;
-        stateEl.textContent = prof.label;
-      }
-      const rpmEl = mod.querySelector('[data-role="rpm"]');
-      if (rpmEl) {
-        rpmEl.className = "fan-rpm-num " + prof.lvl;
-        rpmEl.textContent = prof.rpm.toLocaleString("en-US");
-      }
-      const pctEl = mod.querySelector('[data-role="pct"]');
-      if (pctEl) {
-        pctEl.hidden = !prof.hasPwm;
-        if (prof.hasPwm) {
-          pctEl.textContent = "PWM " + prof.pct + "%";
-          pctEl.title = "hwmon 真实 PWM 占空比：" + prof.pwmRaw + " / 255（" + prof.pct + "%）";
-        }
-      }
-      const meterEl = mod.querySelector('[data-role="meter"]');
-      if (meterEl) meterEl.hidden = !prof.hasPwm;
-      const nopwmEl = mod.querySelector('[data-role="nopwm"]');
-      if (nopwmEl) nopwmEl.hidden = prof.hasPwm;
-      const segWrap = mod.querySelector('[data-role="segs"]');
-      if (segWrap && prof.hasPwm) {
-        const activeSegs = !showGauge ? 0 : Math.max(1, Math.min(12, Math.round(prof.ratio * 12)));
-        segWrap.querySelectorAll("[data-seg-idx]").forEach((s) => {
-          const si = Number(s.getAttribute("data-seg-idx"));
-          s.classList.toggle("is-on", si < activeSegs);
-        });
-      }
-    });
-  }
-
-  function renderThermalCard(zones, note) {
-    const ranked = rankThermalZones(zones || []);
-    const hotCount = ranked.filter((z) => (Number(z.temp_c) || 0) >= 65).length;
-    const compactLimit = Math.max(THERMAL_COMPACT_LIMIT, hotCount);
-    const canCollapse = ranked.length > compactLimit;
-    if (!canCollapse) state.thermalExpanded = false;
-    const expanded = canCollapse && state.thermalExpanded;
-
-    if (els.sysTempCountBadge) {
-      els.sysTempCountBadge.textContent = ranked.length
-        ? (canCollapse && !expanded
-            ? "核心 " + compactLimit + " / 共 " + ranked.length + " 路"
-            : ranked.length + " 个温区")
-        : "未读取";
-    }
-    if (els.sysTempExpandBtn) {
-      // 底部折叠栏已承载完整的展开/收起按钮与统计摘要，避免右上角与底部重复出现双按钮
-      els.sysTempExpandBtn.hidden = true;
-    }
-    if (els.sysThermalFanGrid) {
-      els.sysThermalFanGrid.classList.toggle("is-thermal-expanded", expanded);
-    }
-    if (els.sysTempBadge) {
-      if (ranked.length) {
-        const maxT = Math.max(...ranked.map((z) => Number(z.temp_c) || 0));
-        els.sysTempBadge.textContent = "峰值 " + maxT.toFixed(1) + " °C";
-      } else {
-        els.sysTempBadge.textContent = "未读取";
-      }
-    }
-    if (!els.sysTempBody) return;
-    els.sysTempBody.classList.toggle("is-expanded", expanded);
-
-    if (!ranked.length) {
-      els.sysTempBody.innerHTML = '<div class="sys-unavailable">' + escapeHtml(note || "未发现可读取的温度传感器") + "</div>";
-      if (els.sysTempFoldBar) {
-        els.sysTempFoldBar.hidden = true;
-        els.sysTempFoldBar.innerHTML = "";
-      }
-      return;
-    }
-
-    const shown = expanded ? ranked : ranked.slice(0, compactLimit);
-    els.sysTempBody.classList.toggle("is-scrollable", !expanded && shown.length > THERMAL_COMPACT_LIMIT);
-    const prevThermalScroll = els.sysTempBody.scrollTop;
-    els.sysTempBody.innerHTML = shown.map((z) => {
-      const temp = Number(z.temp_c) || 0;
-      const prof = thermalProfile(temp);
-      const info = splitSensorName(z.name);
-      const srcLabel = info.chip || (z.source === "thermal" ? "thermal" : "hwmon");
-      const widthPct = Math.min(100, Math.max(4, temp));
-      return (
-        '<div class="thermal-tile ' + prof.lvl + '">' +
-          '<div class="thermal-tile-top">' +
-            '<div class="thermal-name-wrap">' +
-              '<span class="thermal-name" title="' + escapeHtml(z.name) + '">' + escapeHtml(info.title) + "</span>" +
-              '<span class="thermal-src">' + escapeHtml(srcLabel) + "</span>" +
-            "</div>" +
-            '<div class="thermal-val-wrap">' +
-              '<span class="thermal-state ' + prof.lvl + '">' + escapeHtml(prof.label) + "</span>" +
-              '<strong class="thermal-val ' + prof.lvl + '">' + temp.toFixed(1) + '<span class="thermal-unit">°C</span></strong>' +
-            "</div>" +
-          "</div>" +
-          '<div class="thermal-track-wrap">' +
-            '<span class="thermal-track"><span class="thermal-fill ' + prof.lvl + '" style="width:' + widthPct.toFixed(1) + '%"></span></span>' +
-            '<span class="thermal-mark m65" title="65 °C 偏温参考线"></span>' +
-            '<span class="thermal-mark m80" title="80 °C 高温参考线"></span>' +
-          "</div>" +
-        "</div>"
-      );
-    }).join("");
-    els.sysTempBody.scrollTop = prevThermalScroll;
-
-    if (els.sysTempFoldBar) {
-      const focusedFold = captureFocusKey(els.sysTempFoldBar, "data-action");
-      if (!canCollapse) {
-        els.sysTempFoldBar.hidden = true;
-        els.sysTempFoldBar.innerHTML = "";
-      } else {
-        els.sysTempFoldBar.hidden = false;
-        if (!expanded) {
-          const hiddenList = ranked.slice(compactLimit);
-          const hiddenCores = hiddenList.filter((z) => CPU_CORE_ZONE_RE.test(String(z.name || "")));
-          let summary = "已折叠 " + hiddenList.length + " 路次级温区";
-          if (hiddenCores.length > 0) {
-            const coreTemps = hiddenCores.map((z) => Number(z.temp_c) || 0);
-            const minC = Math.min(...coreTemps);
-            const maxC = Math.max(...coreTemps);
-            summary += " · 含 " + hiddenCores.length + " 颗 CPU 核心（" + minC.toFixed(1) + "~" + maxC.toFixed(1) + " °C）";
-          } else {
-            const maxH = Math.max(...hiddenList.map((z) => Number(z.temp_c) || 0));
-            summary += "（最高 " + maxH.toFixed(1) + " °C，高温项已自动置顶）";
-          }
-          els.sysTempFoldBar.innerHTML =
-            '<span class="thermal-fold-summary">' + escapeHtml(summary) + "</span>" +
-            '<button class="thermal-fold-btn" type="button" data-action="toggle-thermal">展开全部 ' + ranked.length + " 路 ▾</button>";
-        } else {
-          els.sysTempFoldBar.innerHTML =
-            '<span class="thermal-fold-summary">已展开全部 ' + ranked.length + " 路温区（按热度与核心部件排序，可滚动浏览）</span>" +
-            '<button class="thermal-fold-btn" type="button" data-action="toggle-thermal">收起至核心 ' + compactLimit + " 路 ▴</button>";
-        }
-        restoreFocusKey(els.sysTempFoldBar, focusedFold);
-      }
-    }
+    const fans = thermal.fans || [];
+    const signals = fans.concat(thermal.stopped_fans || []);
+    els.sysFanBadge.textContent = fans.length ? fans.length + " 路" : "未读取";
+    els.sysFanMotion.hidden = !fans.some((fan) => Number(fan.rpm) > 0);
+    els.sysFanDetails.hidden = !signals.length;
+    els.sysFanDetailsCount.textContent = signals.length ? " · " + signals.length + " 路" : "";
+    renderFanOverview(host, fans);
+    const sampledAt = signals.length ? thermalSampleTime(thermal.sampled_at) : "";
+    els.sysFanDetailBody.innerHTML = (sampledAt ? '<p class="sensor-meta sensor-time">' + sampledAt + '</p>' : '') + fanRows(signals, true);
   }
 
   function classifyDegradedDisk(d) {
@@ -4962,7 +4932,7 @@
       const c = classifyDegradedDisk(d);
       return c !== "breaker" && c !== "usb_skip" && c !== "excluded" && c !== "standby" && c !== "unsupported";
     }).length;
-    const temps = allDisks.filter((d) => d.available && d.temp_c > 0).map((d) => d.temp_c);
+    const temps = allDisks.map((d) => d.temp_c).filter(Number.isFinite);
 
     if (summaryEl) {
       summaryEl.innerHTML =
@@ -4984,7 +4954,7 @@
     }
 
     const effDiskLevel = (d) => {
-      if (d.available) return safeLevel(d.health_level || ((d.reallocated_sector_ct || d.pending_sector_ct) ? "warn" : "ok"));
+      if (d.available) return safeLevel(d.health_level);
       return classifyDegradedDisk(d) === "breaker" ? "warn" : "unknown";
     };
 
@@ -5050,15 +5020,19 @@
       const tWarnNVMe = Number(state.settings && state.settings.temp_warn_nvme) || 65;
       const tWarn = d.kind === "NVMe SSD" ? tWarnNVMe : tWarnHDD;
       const tCrit = tWarn + 10;
-      const tempLvl = !d.temp_c ? "" : d.temp_c >= tCrit ? "crit" : d.temp_c >= tWarn ? "warn" : "ok";
-      const ageLabel = d.power_on_hours > 0 ? fmtHoursAsAge(d.power_on_hours) : "—";
+      const hasTemp = Number.isFinite(d.temp_c);
+      const tempLvl = !hasTemp ? "" : d.temp_c >= tCrit ? "crit" : d.temp_c >= tWarn ? "warn" : "ok";
+      const tempValue = hasTemp ? d.temp_c.toFixed(d.temp_source === "hwmon" ? 1 : 0) + " °C" : "—";
+      const tempMeta = hasTemp ? sensorMetadata([d.temp_source === "hwmon" ? "hwmon" : "SMART", d.temp_channel], d.temp_sampled_at) : "";
+      const ageLabel = d.power_on_hours === 0 ? "0 小时" : (d.power_on_hours > 0 ? fmtHoursAsAge(d.power_on_hours) : "—");
       const ageHoursSub = d.available && d.power_on_hours >= 24
         ? '<span class="disk-hours-sub">' + escapeHtml(d.power_on_hours.toLocaleString("en-US") + " 小时") + "</span>"
         : "";
       const ageTip = d.power_on_hours > 0 ? "累计通电 " + d.power_on_hours.toLocaleString("en-US") + " 小时" : "";
-      const badRealloc = d.reallocated_sector_ct || 0;
-      const badPend = d.pending_sector_ct || 0;
-      const badUnc = d.uncorrectable_sector_ct || 0;
+      const [badRealloc, badPend, badUnc] = [d.reallocated_sector_ct, d.pending_sector_ct, d.uncorrectable_sector_ct];
+      const badFields = [badRealloc, badPend, badUnc];
+      const hasAllBadFields = badFields.every(Number.isFinite);
+      const badCountLabel = badFields.map((n) => n ?? "—").join(" / ");
       const badDelta7 = (d.reallocated_delta_7d || 0) + (d.pending_delta_7d || 0) + (d.uncorrectable_delta_7d || 0);
 
       let thirdCellLabel = "历史累计写入";
@@ -5068,30 +5042,28 @@
         thirdCellLabel = "累计写入 / 媒体错";
         if (d.available) {
           const wrStr = d.total_written_bytes > 0 ? fmtBytesTotal(d.total_written_bytes) : "—";
-          const errCount = Number(d.media_errors) || 0;
-          thirdCellValHtml = escapeHtml(wrStr + " · " + errCount + " 错");
-          thirdCellCls = errCount > 0 ? "crit" : "ok";
+          thirdCellValHtml = escapeHtml(wrStr + " · " + (Number.isFinite(d.media_errors) ? d.media_errors + " 错" : "—"));
+          thirdCellCls = d.media_errors > 0 ? "crit" : (d.media_errors === 0 ? "ok" : "");
         } else {
           thirdCellValHtml = "—";
           thirdCellCls = "";
         }
       } else if (d.kind === "SATA SSD") {
-        thirdCellLabel = "累计写入 / 坏扇区";
+        thirdCellLabel = "累计写入 / 05/C5/C6";
         if (d.available) {
           const wrStr = d.total_written_bytes > 0 ? fmtBytesTotal(d.total_written_bytes) : "—";
-          const badSum = badRealloc + badPend + badUnc;
-          thirdCellValHtml = escapeHtml(wrStr + " · " + badSum + " 坏块") +
+          thirdCellValHtml = escapeHtml(wrStr + " · " + badCountLabel) +
             (badDelta7 > 0 ? '<span class="disk-delta-pill">近7天 +' + badDelta7 + "</span>" : "");
-          thirdCellCls = badUnc > 0 || badDelta7 >= 3 ? "crit" : (badSum > 0 || badDelta7 > 0 ? "warn" : "ok");
+          thirdCellCls = badUnc > 0 || badDelta7 >= 3 ? "crit" : (badRealloc > 0 || badPend > 0 || badDelta7 > 0 ? "warn" : (hasAllBadFields ? "ok" : ""));
         } else {
           thirdCellValHtml = "—";
           thirdCellCls = "";
         }
       } else if (d.available) {
         thirdCellLabel = "坏扇区 (05/C5/C6)";
-        thirdCellValHtml = escapeHtml(badRealloc + " / " + badPend + " / " + badUnc) +
+        thirdCellValHtml = escapeHtml(badCountLabel) +
           (badDelta7 > 0 ? '<span class="disk-delta-pill">近7天 +' + badDelta7 + "</span>" : "");
-        thirdCellCls = badUnc > 0 || badDelta7 >= 3 ? "crit" : (badRealloc + badPend > 0 || badDelta7 > 0 ? "warn" : "ok");
+        thirdCellCls = badUnc > 0 || badDelta7 >= 3 ? "crit" : (badRealloc > 0 || badPend > 0 || badDelta7 > 0 ? "warn" : (hasAllBadFields ? "ok" : ""));
       }
 
       let spinStrip = "";
@@ -5100,12 +5072,12 @@
         const crcStr = d.udma_crc_error_ct > 0 ? " · 接口错(C7) " + d.udma_crc_error_ct : "";
         spinStrip =
           '<div class="disk-spin-strip">' +
-            "<span>启停 " + (d.start_stop_count || 0).toLocaleString() + " 次 · 通电 " + (d.power_cycle_count || 0).toLocaleString() + " 次</span>" +
-            "<span>磁头加载(C1) " + (d.load_cycle_count || 0).toLocaleString() + escapeHtml(lcDelta + crcStr) + "</span>" +
+            "<span>启停 " + (d.start_stop_count ?? "—").toLocaleString() + " 次 · 通电 " + (d.power_cycle_count ?? "—").toLocaleString() + " 次</span>" +
+            "<span>磁头加载(C1) " + (d.load_cycle_count ?? "—").toLocaleString() + escapeHtml(lcDelta + crcStr) + "</span>" +
           "</div>";
       } else if (d.available && d.kind === "NVMe SSD" && (d.unsafe_shutdowns > 0 || d.power_cycle_count > 0)) {
         const pwrTxt = d.power_cycle_count > 0 ? "通电 " + Number(d.power_cycle_count).toLocaleString() + " 次" : "NVMe 健康遥测";
-        const unsafeTxt = d.unsafe_shutdowns > 0 ? "异常断电 " + Number(d.unsafe_shutdowns).toLocaleString() + " 次" : "异常断电 0 次";
+        const unsafeTxt = Number.isFinite(d.unsafe_shutdowns) ? "异常断电 " + d.unsafe_shutdowns.toLocaleString() + " 次" : "异常断电次数未知";
         spinStrip =
           '<div class="disk-spin-strip" title="NVMe SMART 记录的非正常断电/硬重启次数；偏高时建议确认 NAS 是否配备 UPS 保护">' +
             "<span>" + escapeHtml(pwrTxt) + "</span>" +
@@ -5113,13 +5085,18 @@
           "</div>";
       } else if (d.available && d.kind === "SATA SSD" && (d.power_cycle_count > 0 || d.udma_crc_error_ct > 0)) {
         const pwrTxt = d.power_cycle_count > 0 ? "通电 " + Number(d.power_cycle_count).toLocaleString() + " 次" : "SATA 接口遥测";
-        const crcTxt = d.udma_crc_error_ct > 0 ? "接口错(C7) " + Number(d.udma_crc_error_ct).toLocaleString() : "接口错(C7) 0";
+        const crcTxt = Number.isFinite(d.udma_crc_error_ct) ? "接口错(C7) " + d.udma_crc_error_ct.toLocaleString() : "接口错(C7) 未知";
         spinStrip =
           '<div class="disk-spin-strip" title="SATA SMART 通电次数与接口 UDMA CRC 错误计数（非零通常与数据线或背板接触有关）">' +
             "<span>" + escapeHtml(pwrTxt) + "</span>" +
             "<span>" + escapeHtml(crcTxt) + "</span>" +
           "</div>";
       }
+
+      const liveDiskRates = d.io_rate_available
+        ? "实时读写 · 读 " + fmtBytesPerSec(d.read_bytes_per_sec || 0) + " · 写 " + fmtBytesPerSec(d.write_bytes_per_sec || 0)
+        : "实时读写 · 暂无采样";
+      const liveDiskIOPS = d.io_rate_available ? fmtIops(d.iops || 0) : "—";
 
       return (
         '<article class="gpanel disk-health-card lvl-' + lvl + '">' +
@@ -5139,16 +5116,16 @@
           wearBlock +
           lifespanStrip +
           '<div class="disk-kv-grid">' +
-            '<div class="disk-kv-cell"><span>温度</span><b class="' + tempLvl + '">' + (d.available && d.temp_c > 0 ? d.temp_c.toFixed(0) + " °C" : "—") + "</b></div>" +
+            '<div class="disk-kv-cell"><span>温度</span><b class="' + tempLvl + '">' + escapeHtml(tempValue) + "</b>" + (tempMeta ? '<span class="sensor-meta">' + tempMeta + "</span>" : "") + "</div>" +
             '<div class="disk-kv-cell" title="' + escapeHtml(ageTip) + '"><span>已服役时长</span><b>' + escapeHtml(d.available ? ageLabel : "—") + ageHoursSub + "</b></div>" +
             '<div class="disk-kv-cell"><span>' + escapeHtml(thirdCellLabel) + '</span><b class="' + thirdCellCls + '">' + thirdCellValHtml + "</b></div>" +
           "</div>" +
           spinStrip +
           (!d.available && d.note ? '<div class="disk-degrade-note">' + escapeHtml(d.note) + "</div>" : "") +
           '<div class="disk-io-footer">' +
-            "<span>实时读写 · 读 " + escapeHtml(fmtBytesPerSec(d.read_bytes_per_sec || 0)) + " · 写 " + escapeHtml(fmtBytesPerSec(d.write_bytes_per_sec || 0)) +
+            "<span>" + escapeHtml(liveDiskRates) +
             (d.daily_write_avg_bytes > 0 ? " · 日均 " + escapeHtml(fmtBytesPerDay(d.daily_write_avg_bytes)) : "") + "</span>" +
-            '<span class="head-tools"><span>' + escapeHtml(fmtIops(d.iops || 0)) + '</span><button class="disk-io-link-btn" type="button" data-view-disk-io="' + escapeHtml((d.device || "").replace(/^\/dev\//, "")) + '">日写入趋势</button></span>' +
+            '<span class="head-tools"><span>' + escapeHtml(liveDiskIOPS) + '</span><button class="disk-io-link-btn" type="button" data-view-disk-io="' + escapeHtml((d.device || "").replace(/^\/dev\//, "")) + '">日写入趋势</button></span>' +
           "</div>" +
         "</article>"
       );
@@ -5158,8 +5135,7 @@
       btn.addEventListener("click", () => {
         const short = btn.getAttribute("data-view-disk-io");
         if (!short) return;
-        state.dailyIoDevice = short;
-        syncDailyIoDeviceOptions();
+        setDailyIoDevice(short);
         loadDailyIOOnly();
         const card = document.getElementById("dailyIoCard");
         const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -5172,10 +5148,8 @@
   function renderSystemPanels(sys) {
     renderSystemLoadSection(sys);
     renderDisksHealthSection(sys);
-    syncDailyIoDeviceOptions();
-    if (!state.dailyIO && state.dailyIoDevice) {
-      loadDailyIOOnly();
-    }
+    const changed = syncDailyIoDeviceOptions();
+    if (changed) loadDailyIOOnly();
   }
 
   // ---------- 历史热力图、12 月柱状图与事件流 ----------
@@ -5479,7 +5453,7 @@
   function renderAllDeviceViews() {
     renderDevicePills();
     renderTopStats();
-    renderDiskIOChartsAndPartitions();
+    renderRealtimeDiskCharts();
     renderDiagCard();
   }
 
@@ -5529,6 +5503,7 @@
     const dailyTarget = state.dailyIoDevice || dev;
     const dioSeq = ++state.dailyIoReqSeq;
     const dioDays = state.dailyIoDays;
+    if (!dailyIoMatches(dailyTarget, dioDays)) setDailyIoLoading(true);
     const q = "device=" + encodeURIComponent(dev);
     const jsonOk = (r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); };
     return Promise.allSettled([
@@ -5570,9 +5545,11 @@
       if (dioSeq === state.dailyIoReqSeq) {
         if (dailyIoRes.status === "fulfilled") {
           state.dailyIO = dailyIoRes.value;
+          state.dailyIoUsingCache = false;
+          setDailyIoLoading(false);
           renderDailyIOChart(dailyIoRes.value);
-        } else if ((!state.dailyIO || state.dailyIO.device !== dailyTarget) && els.dailyIoChartHost) {
-          els.dailyIoChartHost.innerHTML = '<div class="empty-inline">每日写入数据加载失败，稍后将自动重试</div>';
+        } else {
+          showDailyIoError(dailyTarget, dioDays);
         }
       }
     });
@@ -5582,7 +5559,9 @@
     state.lastFetch.writers = Date.now();
     const seq = ++state.writersReqSeq;
     const period = state.writersPeriod || "live";
-    return fetch("/api/writers?period=" + encodeURIComponent(period), { cache: "no-store" })
+    const params = new URLSearchParams({ period });
+    if (period === "date") params.set("date", state.writersDate);
+    return fetch("/api/writers?" + params, { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((data) => {
         if (seq !== state.writersReqSeq) return;
@@ -5597,7 +5576,6 @@
           if (els.writersBadge) els.writersBadge.textContent = "加载失败";
           if (els.writersListHost) {
             state.writersLastHtml = "";
-            state.writersLastStructKey = "";
             els.writersListHost.innerHTML = '<div class="empty-inline">进程写入排行请求失败，稍后将自动重试</div>';
           }
         }
@@ -5666,11 +5644,11 @@
     if (!els.runtimeDiagStats || !rt) return;
     const heapMB = ((Number(rt.heap_alloc_bytes) || 0) / (1024 * 1024)).toFixed(1);
     const sysMB = ((Number(rt.sys_bytes) || 0) / (1024 * 1024)).toFixed(1);
-    const dirP = fmtBytesParts(Number(rt.data_dir_bytes) || 0);
+    const dirSize = fmtBytesTotal(rt.data_dir_bytes);
     const modeStr = rt.sampling_mode === "idle_powersave" ? "省电待机" : "实时活跃";
     els.runtimeDiagStats.textContent =
       "程序堆内存 " + heapMB + " MB（系统预留 " + sysMB + " MB）· 协程 " + (rt.num_goroutine || 0) +
-      " · /data 历史总计 " + dirP.num + " " + dirP.unit +
+      " · 数据目录文件大小 " + (rt.data_size_partial ? (rt.data_dir_bytes > 0 ? "至少 " + dirSize : "未完整读取") : dirSize) +
       "（保留 " + (rt.retention_days || 180) + " 天 / 每 " + (rt.flush_interval_min || 5) + " 分钟落盘）· 当前模式：" + modeStr;
   }
 
@@ -5689,7 +5667,9 @@
         renderDevicePills();
         renderTopStats();
         renderDiagCard();
-        if (state.dailyIO) renderDailyIOChart(state.dailyIO);
+        if (dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) {
+          renderDailyIOChart(state.dailyIO);
+        }
         if (state.system) renderDisksHealthSection(state.system);
       })
       .catch(() => {});
@@ -5729,7 +5709,9 @@
             ? "系统盘估算磨损趋势（ext4 · 基准 " + state.enduranceFactor + "×）"
             : "系统盘 ext4 写入记录追踪";
         }
-        if (state.dailyIO) renderDailyIOChart(state.dailyIO);
+        if (dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) {
+          renderDailyIOChart(state.dailyIO);
+        }
         if (state.system) renderDisksHealthSection(state.system);
         if (saved.endurance_factor !== prevEndurance || lifespanChanged) {
           loadHealth({ skipFollowups: true });
@@ -6278,6 +6260,7 @@
       const seq = ++state.reportReqSeq;
       ++themeRenderSeq;
       state.reportData = null;
+      els.reportDemoNotice.hidden = true;
       setExportEnabled(false);
       clearPosterCanvas();
       setPosterLoading(true);
@@ -6290,6 +6273,7 @@
         .then(async (rep) => {
           if (seq !== state.reportReqSeq) return;
           state.reportData = rep;
+          els.reportDemoNotice.hidden = rep.demo !== true;
           if (window.NasVitalReport) {
             if (els.reportMarkdownCode) {
               els.reportMarkdownCode.textContent = window.NasVitalReport.buildMarkdown(rep);
@@ -6420,6 +6404,7 @@
   }
 
   function loadDiskIO() {
+    loadWriteWindow();
     state.lastFetch.io = Date.now();
     const seq = ++state.diskIoReqSeq;
     state.inFlight.io = true;
@@ -6429,7 +6414,7 @@
         if (seq !== state.diskIoReqSeq) return;
         state.diskIO = data.devices || [];
         renderTopStats();
-        renderDiskIOChartsAndPartitions();
+        renderRealtimeDiskCharts();
         markTick();
       })
       .catch(() => {})
@@ -6449,6 +6434,8 @@
         if (seq !== state.systemReqSeq) return;
         state.system = data;
         renderSystemPanels(data);
+        loadSystemHistory(false);
+        loadContainerTraffic(false);
         markTick();
       })
       .catch(() => {
@@ -6475,6 +6462,8 @@
   }
 
   function applyHealthData(data, opts) {
+    if (typeof data.demo === "boolean") els.demoModeBadge.hidden = !data.demo;
+    els.archiveSourceNotice.hidden = !data.archive_isolated;
     const prevDev = state.currentDevice;
     state.overall = data.overall || "unknown";
     state.generatedAt = data.generated_at;
@@ -6642,6 +6631,30 @@
 
   // ---------- 交互绑定 ----------
 
+  if (els.sysFanMotion && els.sysFansBody) {
+    els.sysFanMotion.addEventListener("click", () => {
+      const paused = els.sysFansBody.classList.toggle("is-motion-paused");
+      els.sysFanMotion.textContent = paused ? "继续动画" : "暂停动画";
+    });
+  }
+
+  if (els.dailyIoChartHost && typeof ResizeObserver !== "undefined") {
+    let chartWidth = 0;
+    let frame = 0;
+    new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      if (width === chartWidth) return;
+      chartWidth = width;
+      cancelAnimationFrame(frame);
+      if (width === 0) return;
+      frame = requestAnimationFrame(() => {
+        if (dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) {
+          renderDailyIOChart(state.dailyIO);
+        }
+      });
+    }).observe(els.dailyIoChartHost);
+  }
+
   document.querySelectorAll("[data-daily-io-days]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.dailyIoDays = Number(btn.getAttribute("data-daily-io-days")) || 30;
@@ -6652,36 +6665,49 @@
     });
   });
 
+  document.querySelectorAll("[data-write-period-controls]").forEach((group) => {
+    Object.entries(SYSTEM_PERIOD_LABELS).forEach(([period, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "seg-btn";
+      button.dataset.writePeriod = period;
+      button.textContent = label;
+      button.addEventListener("click", () => setWritePeriod(period));
+      group.append(button);
+    });
+  });
+  syncWritePeriodButtons();
+
+  els.showSystemWrite.addEventListener("click", () => {
+    if (setDailyIoDevice(state.currentDevice)) loadDailyIOOnly();
+  });
+  els.dailyArchive.addEventListener("toggle", () => {
+    if (els.dailyArchive.open && dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) renderDailyIOChart(state.dailyIO);
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    let width = 0;
+    let frame = 0;
+    new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (!next || next === width) return;
+      width = next;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(renderWriteWindowChart);
+    }).observe(els.writeWindowChart);
+  }
+
   if (els.dailyIoDeviceSelect) {
     els.dailyIoDeviceSelect.addEventListener("change", () => {
-      state.dailyIoDevice = els.dailyIoDeviceSelect.value || "";
+      setDailyIoDevice(els.dailyIoDeviceSelect.value);
       loadDailyIOOnly();
     });
   }
 
-  document.querySelectorAll("[data-writers-period]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.writersPeriod = btn.getAttribute("data-writers-period") || "live";
-      document.querySelectorAll("[data-writers-period]").forEach((b) => {
-        b.setAttribute("aria-pressed", String(b === btn));
-      });
-      loadWriters();
-    });
-  });
-
   document.querySelectorAll("[data-writers-target]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      setWritersTarget(btn.getAttribute("data-writers-target") || "sysdisk");
+      setWritersTarget(btn.getAttribute("data-writers-target") || "all");
     });
   });
-
-  if (els.writersListHost) {
-    els.writersListHost.addEventListener("click", (e) => {
-      const jumpBtn = e.target && e.target.closest ? e.target.closest("[data-jump-writers-target]") : null;
-      if (!jumpBtn) return;
-      setWritersTarget(jumpBtn.getAttribute("data-jump-writers-target") || "all");
-    });
-  }
 
   document.querySelectorAll("[data-wear-days]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -6690,16 +6716,6 @@
         b.setAttribute("aria-pressed", String(b === btn));
       });
       loadDeviceHistoryAndStats();
-    });
-  });
-
-  document.querySelectorAll("[data-part-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.partCompareMode = btn.getAttribute("data-part-mode") || "24h";
-      document.querySelectorAll("[data-part-mode]").forEach((b) => {
-        b.setAttribute("aria-pressed", String(b === btn));
-      });
-      renderDiskIOChartsAndPartitions();
     });
   });
 
@@ -6722,6 +6738,14 @@
       state.dailyIoTableOpen = !state.dailyIoTableOpen;
       els.dailyIoTableBtn.setAttribute("aria-expanded", String(state.dailyIoTableOpen));
       els.dailyIoTableWrap.hidden = !state.dailyIoTableOpen;
+      if (state.dailyIoTableOpen) {
+        if (dailyIoMatches(state.dailyIoDevice || state.currentDevice, state.dailyIoDays)) renderDailyIOChart(state.dailyIO);
+        else renderDailyIOTable([], []);
+      }
+    });
+    els.dailyIoTableWrap.addEventListener("click", (event) => {
+      const dateButton = event.target.closest("[data-dio-date]");
+      if (dateButton) showDailyWriters(dateButton.getAttribute("data-dio-date"));
     });
   }
   if (els.wearTableBtn && els.wearTableWrap) {
@@ -6730,6 +6754,31 @@
       els.wearTableBtn.setAttribute("aria-expanded", String(state.wearTableOpen));
       els.wearTableWrap.hidden = !state.wearTableOpen;
     });
+  }
+  const systemPeriodButtons = document.querySelectorAll("[data-system-period]");
+  systemPeriodButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const period = button.dataset.systemPeriod;
+      if (period === state.systemHistoryPeriod) return;
+      state.systemHistoryPeriod = period;
+      systemPeriodButtons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      dismissTooltipIfIn(els.systemTimeseries);
+      if (period === "live") {
+        state.systemHistoryRequest++;
+        state.systemHistoryShown = "";
+        setSystemHistoryLoading(false);
+        els.systemHistoryNotice.textContent = "";
+        renderLiveSystemCharts(state.system);
+      } else {
+        loadSystemHistory(true);
+      }
+      state.containerTrafficRequest++;
+      els.containerTrafficPeriod.textContent = "· " + SYSTEM_PERIOD_LABELS[period === "live" ? "today" : period];
+      loadContainerTraffic(true);
+    });
+  });
+  if (els.containerTrafficDetails) {
+    els.containerTrafficDetails.addEventListener("toggle", () => loadContainerTraffic(true));
   }
   if (els.sysLoadTableBtn && els.sysLoadTableWrap) {
     els.sysLoadTableBtn.addEventListener("click", () => {
@@ -6743,22 +6792,6 @@
       state.sysNetTableOpen = !state.sysNetTableOpen;
       els.sysNetTableBtn.setAttribute("aria-expanded", String(state.sysNetTableOpen));
       els.sysNetTableWrap.hidden = !state.sysNetTableOpen;
-    });
-  }
-  const toggleThermalExpand = () => {
-    state.thermalExpanded = !state.thermalExpanded;
-    if (els.sysTempBody) els.sysTempBody.scrollTop = 0;
-    if (state.system && state.system.thermal) {
-      renderThermalCard(state.system.thermal.zones || [], state.system.thermal.note);
-    }
-  };
-  if (els.sysTempExpandBtn) {
-    els.sysTempExpandBtn.addEventListener("click", toggleThermalExpand);
-  }
-  if (els.sysTempFoldBar) {
-    els.sysTempFoldBar.addEventListener("click", (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest('[data-action="toggle-thermal"]') : null;
-      if (btn) toggleThermalExpand();
     });
   }
   document.querySelectorAll("[data-disk-filter]").forEach((btn) => {
@@ -6934,11 +6967,23 @@
     clearSmartRefreshTimers();
     state.writersReqSeq++;
     state.dailyIoReqSeq++;
+    state.writeWindowAbort?.abort();
+    state.writeWindowAbort = null;
+    state.writeWindow = null;
+    state.writeWindowStatus = "";
+    state.writeWindowLastFetch = 0;
+    renderWriteWindow();
     state.eventsReqSeq++;
     state.reportReqSeq++;
     state.healthReqSeq++;
     state.diskIoReqSeq++;
     state.systemReqSeq++;
+    state.systemHistoryRequest++;
+    state.systemHistoryLastFetch = 0;
+    state.systemHistoryShown = "";
+    state.containerTrafficRequest++;
+    state.containerTrafficLastFetch = 0;
+    state.containerTrafficShown = "";
     state.settingsReqSeq++;
     state.inFlight.health = false;
     state.inFlight.io = false;
@@ -6956,7 +7001,6 @@
     state.lastEvents = [];
     state.writersLastHtml = "";
     state.writersLastViewKey = "";
-    state.writersLastStructKey = "";
     state.auth.audit_log = [];
     state.auth.editingMode = "";
     if (els.setAuthCurPw) els.setAuthCurPw.value = "";
@@ -7021,6 +7065,7 @@
 
   function applyAuthStatusPayload(res) {
     if (!res) return;
+    if (typeof res.demo === "boolean") els.demoModeBadge.hidden = !res.demo;
     state.auth.initialized = Boolean(res.initialized);
     state.auth.enabled = Boolean(res.enabled);
     state.auth.has_password = Boolean(res.has_password);

@@ -30,9 +30,10 @@ type CPUInfo struct {
 	SystemPercent float64 `json:"system_percent"`
 	IOWaitPercent float64 `json:"iowait_percent"`
 	Cores         int     `json:"cores,omitempty"`
-	Load1         float64 `json:"load_1,omitempty"`
-	Load5         float64 `json:"load_5,omitempty"`
-	Load15        float64 `json:"load_15,omitempty"`
+	LoadAvailable bool    `json:"load_available"`
+	Load1         float64 `json:"load_1"`
+	Load5         float64 `json:"load_5"`
+	Load15        float64 `json:"load_15"`
 	RunningProcs  int     `json:"running_procs,omitempty"`
 	TotalProcs    int     `json:"total_procs,omitempty"`
 	Available     bool    `json:"available"`
@@ -66,31 +67,42 @@ type NetworkInfo struct {
 }
 
 type ThermalZone struct {
-	Name   string  `json:"name"`
-	TempC  float64 `json:"temp_c"`
-	Source string  `json:"source,omitempty"`
+	Name       string  `json:"name"`
+	TempC      float64 `json:"temp_c"`
+	Source     string  `json:"source,omitempty"`
+	Chip       string  `json:"chip,omitempty"`
+	Label      string  `json:"label,omitempty"`
+	Channel    string  `json:"channel,omitempty"`
+	Controller string  `json:"controller,omitempty"` // Linux NVMe controller, e.g. nvme0
+	Device     string  `json:"device,omitempty"`     // exact block device when sysfs identifies one
 }
 
 type FanSensor struct {
 	Name       string `json:"name"`
+	Chip       string `json:"chip,omitempty"`
+	Label      string `json:"label,omitempty"`
+	Channel    string `json:"channel,omitempty"`
 	RPM        int64  `json:"rpm"`
 	HasPWM     bool   `json:"has_pwm,omitempty"`
 	PWMRaw     int    `json:"pwm_raw,omitempty"`     // hwmon 原始占空比值（0~255）
-	PWMPercent int    `json:"pwm_percent,omitempty"` // 真实占空比百分比（0~100）
+	PWMPercent int    `json:"pwm_percent,omitempty"` // pwm 原始寄存器换算为百分比（0~100）
+	PWMEnable  *int   `json:"pwm_enable,omitempty"`  // 0：关闭调速，1：手动，2 或更高：自动模式
 }
 
 type ThermalInfo struct {
-	Zones     []ThermalZone `json:"zones"`
-	Fans      []FanSensor   `json:"fans,omitempty"`
-	Available bool          `json:"available"`
-	Note      string        `json:"note,omitempty"`
+	Zones       []ThermalZone `json:"zones"`
+	Fans        []FanSensor   `json:"fans,omitempty"`
+	StoppedFans []FanSensor   `json:"stopped_fans,omitempty"` // extra channels with no tachometer signal
+	SampledAt   *time.Time    `json:"sampled_at,omitempty"`
+	Available   bool          `json:"available"`
+	Note        string        `json:"note,omitempty"`
 }
 
 type DiskSMART struct {
 	Device                string   `json:"device"`
 	Model                 string   `json:"model,omitempty"`
-	Kind                  string   `json:"kind,omitempty"` // "NVMe SSD" | "SATA SSD" | "HDD" | "USB Disk" | "Disk"
-	Transport             string   `json:"transport,omitempty"` // "nvme" | "usb" | "sata"
+	Kind                  string   `json:"kind,omitempty"`        // "NVMe SSD" | "SATA SSD" | "HDD" | "USB Disk" | "Disk"
+	Transport             string   `json:"transport,omitempty"`   // "nvme" | "usb" | "sata"
 	USBVidPid             string   `json:"usb_vid_pid,omitempty"` // 例如 "05e3:0756"（仅对 USB 桥接块设备填充）
 	USBSerial             string   `json:"-"`                     // 仅用于进程内 USB 熔断身份消歧，绝不对外暴露
 	USBPort               string   `json:"-"`                     // 仅用于进程内 USB 拓扑端口消歧（如 2-4），不对外暴露
@@ -127,6 +139,7 @@ type DiskSMART struct {
 	EstTotalTBW           *float64 `json:"est_total_tbw,omitempty"`
 	LifespanSummary       string   `json:"lifespan_summary,omitempty"`
 	LifespanConfidence    string   `json:"lifespan_confidence,omitempty"` // "high" | "medium" | "low" | "n/a"
+	IORateAvailable       bool     `json:"io_rate_available"`
 	ReadBytesPerSec       float64  `json:"read_bytes_per_sec,omitempty"`
 	WriteBytesPerSec      float64  `json:"write_bytes_per_sec,omitempty"`
 	IOPS                  float64  `json:"iops,omitempty"`
@@ -134,10 +147,15 @@ type DiskSMART struct {
 	IsBridgedEMMC         bool     `json:"is_bridged_emmc,omitempty"`
 	SystemRole            string   `json:"system_role,omitempty"`
 	Serial                string   `json:"-"`
-	HasSMARTAttrs         bool     `json:"-"` // 标记是否确实解析到 NVMe 健康日志或非空 ATA SMART 属性表，防止残缺全零读数污染当日坏道基线
+	HasSMARTAttrs         bool     `json:"-"` // 真正读取到至少一项 SMART 遥测
 	Available             bool     `json:"available"`
 	SkipReason            string   `json:"skip_reason,omitempty"` // "usb_skipped" | "excluded" | "standby" | "breaker_timeout" | "breaker_unsupported" | "unauthorized" | "unsupported" | "no_smartctl"
 	Note                  string   `json:"note,omitempty"`
+
+	TempSampledAt *time.Time `json:"temp_sampled_at,omitempty"`
+	TempSource    string     `json:"temp_source,omitempty"`
+	TempChannel   string     `json:"temp_channel,omitempty"`
+	reported      DiskReadings
 }
 
 // ProbeOptions 控制物理盘 SMART 探测策略与告警阈值。
@@ -161,14 +179,14 @@ func DefaultProbeOptions() ProbeOptions {
 
 type SystemPoint struct {
 	Time          time.Time `json:"t"`
-	CPUPercent    float64   `json:"cpu_pct"`
-	UserPercent   float64   `json:"user_pct"`
-	SystemPercent float64   `json:"sys_pct"`
-	IOWaitPercent float64   `json:"iowait_pct"`
-	MemPercent    float64   `json:"mem_pct"`
-	RxBps         float64   `json:"rx_bps"`
-	TxBps         float64   `json:"tx_bps"`
-	Load1         float64   `json:"load_1"`
+	CPUPercent    *float64  `json:"cpu_pct"`
+	UserPercent   *float64  `json:"user_pct"`
+	SystemPercent *float64  `json:"sys_pct"`
+	IOWaitPercent *float64  `json:"iowait_pct"`
+	MemPercent    *float64  `json:"mem_pct"`
+	RxBps         *float64  `json:"rx_bps"`
+	TxBps         *float64  `json:"tx_bps"`
+	Load1         *float64  `json:"load_1"`
 }
 
 type SystemInfo struct {
@@ -198,22 +216,25 @@ type smartBreakerEntry struct {
 
 // Sampler 保存前一次 /proc 计数器用于无阻塞差值计算，同时缓存耗时较长的 SMART 扫描结果与单盘超时熔断状态。
 type Sampler struct {
-	mu           sync.Mutex
-	prevStat     cpuCounters
-	hasPrevStat  bool
-	prevNet      map[string]netCounters
-	prevNetTime  time.Time
-	prevDisk     map[string]diskstats.RawStat
-	prevDiskAt   time.Time
-	cachedSMART  []DiskSMART
-	lastSMARTAt  time.Time
-	smartBreaker map[string]smartBreakerEntry
-	SmartProbe   func(base DiskSMART, opts ProbeOptions) DiskSMART
+	hostMu        sync.Mutex
+	lastHost      hostObservation
+	mu            sync.Mutex
+	prevStat      cpuCounters
+	prevStatAt    time.Time
+	prevNet       map[string]hostNetworkCounter
+	prevNetTime   time.Time
+	prevNetSource string
+	prevDisk      map[string]diskstats.RawStat
+	prevDiskAt    time.Time
+	cachedSMART   []DiskSMART
+	lastSMARTAt   time.Time
+	smartBreaker  map[string]smartBreakerEntry
+	SmartProbe    func(base DiskSMART, opts ProbeOptions) DiskSMART
 }
 
 func NewSampler() *Sampler {
 	return &Sampler{
-		prevNet:      make(map[string]netCounters),
+		prevNet:      make(map[string]hostNetworkCounter),
 		prevDisk:     make(map[string]diskstats.RawStat),
 		smartBreaker: make(map[string]smartBreakerEntry),
 	}
@@ -250,6 +271,12 @@ func (s *Sampler) SampleWithOptions(sysRoot, procRoot string, withSMART bool, op
 
 // SampleWithContext 支持传入父级 context（如服务优雅退出取消）与自定义选项的系统采样。
 func (s *Sampler) SampleWithContext(ctx context.Context, sysRoot, procRoot string, withSMART bool, opts ProbeOptions) SystemInfo {
+	return s.SampleWithTelemetry(ctx, sysRoot, procRoot, withSMART, opts, nil)
+}
+
+// SampleWithTelemetry records the inexpensive host counters before any slower SMART probes.
+// The optional callback is serialized with the host reads and must not block on disk I/O.
+func (s *Sampler) SampleWithTelemetry(ctx context.Context, sysRoot, procRoot string, withSMART bool, opts ProbeOptions, record func(HostTelemetry)) SystemInfo {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -262,10 +289,22 @@ func (s *Sampler) SampleWithContext(ctx context.Context, sysRoot, procRoot strin
 	sysRoot = resolveSysRoot(sysRoot)
 	procRoot = resolveProcRoot(procRoot)
 
-	cpuInfo := s.sampleCPU(procRoot)
-	memInfo := collectMemory(procRoot)
-	netInfo := s.sampleNetwork(sysRoot, procRoot)
-	thermal := collectThermalAndFansWithOpts(sysRoot, opts, s)
+	s.hostMu.Lock()
+	var observed *hostObservation
+	if record != nil {
+		observed = &hostObservation{}
+	}
+	cpuInfo := s.sampleCPU(procRoot, observed)
+	memInfo := collectMemory(procRoot, observed)
+	netInfo := s.sampleNetwork(sysRoot, procRoot, observed)
+	if observed != nil {
+		interval := observed.since(s.lastHost)
+		s.lastHost = *observed
+		record(interval)
+	} else {
+		s.lastHost = hostObservation{}
+	}
+	s.hostMu.Unlock()
 	uptimeSec := readUptimeSeconds(procRoot)
 
 	s.mu.Lock()
@@ -284,7 +323,14 @@ func (s *Sampler) SampleWithContext(ctx context.Context, sysRoot, procRoot strin
 		}
 	}
 
+	thermal := collectThermalAndFansWithOpts(sysRoot, opts, s)
 	disks := s.attachDiskIO(procRoot, cached)
+	attachDiskTemperatures(disks, &thermal)
+	for i := range disks {
+		if disks[i].Available && disks[i].TempSource == "hwmon" {
+			EnrichDiskAssessment(&disks[i], opts)
+		}
+	}
 	return SystemInfo{
 		GeneratedAt:   time.Now(),
 		UptimeSeconds: uptimeSec,
@@ -298,21 +344,14 @@ func (s *Sampler) SampleWithContext(ctx context.Context, sysRoot, procRoot strin
 
 func resolveProcRoot(procRoot string) string {
 	if procRoot != "" {
-		if _, err := os.Stat(filepath.Join(procRoot, "meminfo")); err == nil {
-			return procRoot
-		}
+		return procRoot
 	}
 	return "/proc"
 }
 
 func resolveSysRoot(sysRoot string) string {
 	if sysRoot != "" {
-		if _, err := os.Stat(filepath.Join(sysRoot, "class")); err == nil {
-			return sysRoot
-		}
-		if _, err := os.Stat(filepath.Join(sysRoot, "block")); err == nil {
-			return sysRoot
-		}
+		return sysRoot
 	}
 	return "/sys"
 }
@@ -322,67 +361,40 @@ func resolveSysRoot(sysRoot string) string {
 type cpuCounters struct {
 	user, nice, system, idle, iowait, irq, softirq, steal uint64
 	cores                                                 int
+	valid                                                 bool
 }
 
-func (c cpuCounters) total() uint64 {
-	return c.user + c.nice + c.system + c.idle + c.iowait + c.irq + c.softirq + c.steal
-}
-
-func (s *Sampler) sampleCPU(procRoot string) CPUInfo {
+func (s *Sampler) sampleCPU(procRoot string, observed *hostObservation) CPUInfo {
+	l1, l5, l15, runP, totP, loadOK := readLoadAvg(procRoot)
+	info := CPUInfo{Load1: l1, Load5: l5, Load15: l15, RunningProcs: runP, TotalProcs: totP, LoadAvailable: loadOK}
 	cur, err := readProcStatCounters(procRoot)
-	if err != nil {
-		return CPUInfo{Available: false, Note: "无法读取 proc/stat：" + err.Error()}
-	}
-
+	at := time.Now()
 	s.mu.Lock()
-	hasPrev := s.hasPrevStat
-	prev := s.prevStat
-	// 始终推进基线快照：避免 CPU 核心离线热拔插或 32 位内核 tick 回退后永久卡死 0.0%
-	s.prevStat = cur
-	s.hasPrevStat = true
+	prev, prevAt := s.prevStat, s.prevStatAt
+	s.prevStat, s.prevStatAt = cur, at
 	s.mu.Unlock()
-
-	if !hasPrev {
-		time.Sleep(80 * time.Millisecond)
-		cur2, err2 := readProcStatCounters(procRoot)
-		if err2 == nil {
-			s.mu.Lock()
-			s.prevStat = cur2
-			s.mu.Unlock()
-			prev = cur
-			cur = cur2
-		}
-	}
-
-	info := CPUInfo{Cores: cur.cores, Available: true}
-	if l1, l5, l15, runP, totP, ok := readLoadAvg(procRoot); ok {
-		info.Load1 = l1
-		info.Load5 = l5
-		info.Load15 = l15
-		info.RunningProcs = runP
-		info.TotalProcs = totP
-	}
-
-	tot1, tot2 := prev.total(), cur.total()
-	if tot2 <= tot1 {
+	if err != nil || !cur.valid {
+		info.Note = "无法读取有效的 /proc/stat CPU 计数"
 		return info
 	}
-	dTot := float64(tot2 - tot1)
-	sub := func(a, b uint64) float64 {
-		if a <= b {
-			return 0
-		}
-		return float64(a - b)
+	info.Cores = cur.cores
+	if observed != nil {
+		observed.cpu, observed.cpuAt = cur, at
 	}
-	dIdle := sub(cur.idle+cur.iowait, prev.idle+prev.iowait)
-	dUser := sub(cur.user+cur.nice, prev.user+prev.nice)
-	dSys := sub(cur.system+cur.irq+cur.softirq+cur.steal, prev.system+prev.irq+prev.softirq+prev.steal)
-	dIOWait := sub(cur.iowait, prev.iowait)
-
-	info.UsagePercent = clampPct((1 - dIdle/dTot) * 100)
-	info.UserPercent = clampPct(dUser / dTot * 100)
-	info.SystemPercent = clampPct(dSys / dTot * 100)
-	info.IOWaitPercent = clampPct(dIOWait / dTot * 100)
+	info.Note = "等待两个连续有效的 CPU 采样"
+	if !prev.valid || prev.cores != cur.cores || !continuousHostInterval(prevAt, at) {
+		return info
+	}
+	interval := cpuHostInterval(prev, cur, HostInterval{Start: prevAt, End: at})
+	if interval.TotalTicks == 0 {
+		return info
+	}
+	pct := func(ticks uint64) float64 { return clampPct(float64(ticks) / float64(interval.TotalTicks) * 100) }
+	info.UsagePercent = pct(interval.BusyTicks)
+	info.UserPercent = pct(interval.UserTicks)
+	info.SystemPercent = pct(interval.BusyTicks - interval.UserTicks)
+	info.IOWaitPercent = pct(interval.IOWaitTicks)
+	info.Available, info.Note = true, ""
 	return info
 }
 
@@ -410,11 +422,14 @@ func readProcStatCounters(procRoot string) (cpuCounters, error) {
 		line := sc.Text()
 		if strings.HasPrefix(line, "cpu ") {
 			fields := strings.Fields(line)[1:]
-			vals := make([]uint64, 8)
+			var vals [8]uint64
+			c.valid = len(fields) >= 4
 			for i := 0; i < len(fields) && i < len(vals); i++ {
 				v, err := strconv.ParseUint(fields[i], 10, 64)
 				if err == nil {
 					vals[i] = v
+				} else {
+					c.valid = false
 				}
 			}
 			c.user = vals[0]
@@ -435,6 +450,7 @@ func readProcStatCounters(procRoot string) (cpuCounters, error) {
 	if !found {
 		return cpuCounters{}, errors.New("未找到 cpu 汇总行")
 	}
+	c.valid = c.valid && sc.Err() == nil
 	return c, nil
 }
 
@@ -450,7 +466,7 @@ func readLoadAvg(procRoot string) (l1, l5, l15 float64, runP, totP int, ok bool)
 	v1, err1 := strconv.ParseFloat(fields[0], 64)
 	v5, err2 := strconv.ParseFloat(fields[1], 64)
 	v15, err3 := strconv.ParseFloat(fields[2], 64)
-	if err1 != nil || err2 != nil || err3 != nil {
+	if err1 != nil || err2 != nil || err3 != nil || !validLoad(v1) || !validLoad(v5) || !validLoad(v15) {
 		return 0, 0, 0, 0, 0, false
 	}
 	parts := strings.SplitN(fields[3], "/", 2)
@@ -459,6 +475,10 @@ func readLoadAvg(procRoot string) (l1, l5, l15 float64, runP, totP int, ok bool)
 		totP, _ = strconv.Atoi(parts[1])
 	}
 	return roundTo(v1, 2), roundTo(v5, 2), roundTo(v15, 2), runP, totP, true
+}
+
+func validLoad(v float64) bool {
+	return v >= 0 && !math.IsInf(v, 0)
 }
 
 func readUptimeSeconds(procRoot string) int64 {
@@ -471,7 +491,7 @@ func readUptimeSeconds(procRoot string) int64 {
 		return 0
 	}
 	v, err := strconv.ParseFloat(fields[0], 64)
-	if err != nil || v < 0 {
+	if err != nil || !validLoad(v) || v >= math.MaxInt64 {
 		return 0
 	}
 	return int64(v)
@@ -479,7 +499,7 @@ func readUptimeSeconds(procRoot string) int64 {
 
 // ---------- 内存与 Swap ----------
 
-func collectMemory(procRoot string) MemInfo {
+func collectMemory(procRoot string, observed *hostObservation) MemInfo {
 	f, err := os.Open(filepath.Join(procRoot, "meminfo"))
 	if err != nil {
 		return MemInfo{Available: false, Note: "无法读取 proc/meminfo：" + err.Error()}
@@ -504,16 +524,13 @@ func collectMemory(procRoot string) MemInfo {
 	}
 	total, ok1 := vals["MemTotal"]
 	avail, ok2 := vals["MemAvailable"]
-	if !ok1 || !ok2 {
-		return MemInfo{Available: false, Note: "meminfo 缺少 MemTotal/MemAvailable 字段"}
+	if !ok1 || !ok2 || sc.Err() != nil || total <= 0 || avail < 0 || avail > total {
+		return MemInfo{Note: "meminfo 缺少有效的 MemTotal/MemAvailable"}
 	}
 	used := total - avail
-	if used < 0 {
-		used = 0
-	}
-	pct := 0.0
-	if total > 0 {
-		pct = float64(used) / float64(total) * 100
+	pct := float64(used) / float64(total) * 100
+	if observed != nil {
+		observed.memory, observed.memoryAt = pct, time.Now()
 	}
 	cached := vals["Buffers"] + vals["Cached"] + vals["SReclaimable"]
 	swapTotal := vals["SwapTotal"]
@@ -572,63 +589,58 @@ func isBondOrTeamMember(sysRoot, name string) bool {
 	return strings.HasPrefix(masterName, "bond") || strings.HasPrefix(masterName, "team")
 }
 
-// readHostBondSlaves 解析宿主机 /proc/1/net/bonding/*（回退 /proc/net/bonding/*）收集已并入 bond 聚合口的物理从口，
-// 解决 Docker 默认 network_mode: bridge + pid: host 下 /sys/class/net 处于容器命名空间导致无法读取宿主机 master 符号链接、引发 bond0+从口 2× 重复计数的问题。
+// Read bond membership in the same namespace as the host counters.
 func readHostBondSlaves(procRoot string) map[string]bool {
 	out := make(map[string]bool)
-	for _, sub := range []string{"1/net/bonding", "net/bonding"} {
-		dir := filepath.Join(procRoot, sub)
-		entries, err := os.ReadDir(dir)
-		if err != nil || len(entries) == 0 {
+	dir := filepath.Join(procRoot, "1/net/bonding")
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if entry.IsDir() {
 			continue
 		}
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			f, err := os.Open(filepath.Join(dir, e.Name()))
-			if err != nil {
-				continue
-			}
-			sc := bufio.NewScanner(f)
-			for sc.Scan() {
-				line := strings.TrimSpace(sc.Text())
-				if strings.HasPrefix(line, "Slave Interface:") {
-					slave := strings.TrimSpace(strings.TrimPrefix(line, "Slave Interface:"))
-					if slave != "" {
-						out[slave] = true
-					}
-				}
-			}
-			f.Close()
+		body, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
 		}
-		if len(out) > 0 {
-			return out
+		for _, line := range strings.Split(string(body), "\n") {
+			if tail, ok := strings.CutPrefix(strings.TrimSpace(line), "Slave Interface:"); ok {
+				out[strings.TrimSpace(tail)] = true
+			}
 		}
 	}
 	return out
 }
 
-func (s *Sampler) sampleNetwork(sysRoot, procRoot string) NetworkInfo {
-	curMap, err := readProcNetDev(procRoot)
+func hostNetworkSysRoot(procRoot, sysRoot string) string {
+	pidOneSys := filepath.Join(procRoot, "1/root/sys")
+	if info, err := os.Stat(filepath.Join(pidOneSys, "class/net")); err == nil && info.IsDir() {
+		return pidOneSys
+	}
+	// A configured sysfs mount can be used directly only when the sampler is
+	// in the same network namespace as the source of the counters.
+	host, hostErr := os.Stat(filepath.Join(procRoot, "1/ns/net"))
+	self, selfErr := os.Stat("/proc/self/ns/net")
+	if hostErr == nil && selfErr == nil && os.SameFile(host, self) {
+		return sysRoot
+	}
+	return ""
+}
+
+func (s *Sampler) sampleNetwork(sysRoot, procRoot string, observed *hostObservation) NetworkInfo {
+	curMap, source, err := readProcNetDev(procRoot)
 	if err != nil {
-		return NetworkInfo{Available: false, Note: "无法读取 proc/net/dev：" + err.Error()}
+		s.mu.Lock()
+		s.prevNet, s.prevNetTime = nil, time.Time{}
+		s.mu.Unlock()
+		return NetworkInfo{Note: "无法读取宿主机 /proc/1/net/dev：" + err.Error()}
 	}
 	sampleAt := time.Now()
 
-	s.mu.Lock()
-	prevMap := s.prevNet
-	prevAt := s.prevNetTime
-	if prevAt.IsZero() || sampleAt.After(prevAt) {
-		s.prevNet = curMap
-		s.prevNetTime = sampleAt
-	}
-	s.mu.Unlock()
-
+	netSysRoot := hostNetworkSysRoot(procRoot, sysRoot)
 	bondSlaves := readHostBondSlaves(procRoot)
 	names := make([]string, 0, len(curMap))
 	for name := range curMap {
-		if !isVirtualOrLoopbackNIC(name) && !bondSlaves[name] && !isBondOrTeamMember(sysRoot, name) {
+		if !isVirtualOrLoopbackNIC(name) && !bondSlaves[name] && !isBondOrTeamMember(netSysRoot, name) {
 			names = append(names, name)
 		}
 	}
@@ -648,47 +660,62 @@ func (s *Sampler) sampleNetwork(sysRoot, procRoot string) NetworkInfo {
 		}
 	}
 	sort.Strings(names)
-	if len(names) == 0 {
-		return NetworkInfo{Available: false, Note: "未检测到活动网卡接口"}
-	}
-
-	dt := sampleAt.Sub(prevAt).Seconds()
-	var totalRx, totalTx float64
-	ifaces := make([]NetInterface, 0, len(names))
+	selected := make(map[string]hostNetworkCounter, len(names))
+	identityKnown := netSysRoot != ""
 	for _, name := range names {
-		cur := curMap[name]
-		var rxBps, txBps float64
-		if !prevAt.IsZero() && dt > 0.05 {
-			if prev, ok := prevMap[name]; ok {
-				if cur.rxBytes >= prev.rxBytes {
-					rxBps = roundTo(float64(cur.rxBytes-prev.rxBytes)/dt, 1)
-				}
-				if cur.txBytes >= prev.txBytes {
-					txBps = roundTo(float64(cur.txBytes-prev.txBytes)/dt, 1)
-				}
-			}
+		if !identityKnown {
+			break
 		}
-		totalRx += rxBps
-		totalTx += txBps
-		ifaces = append(ifaces, NetInterface{Name: name, RxBps: rxBps, TxBps: txBps})
+		ifindex, _ := os.ReadFile(filepath.Join(netSysRoot, "class/net", name, "ifindex"))
+		index := strings.TrimSpace(string(ifindex))
+		if n, err := strconv.Atoi(index); err != nil || n <= 0 {
+			identityKnown = false
+			break
+		}
+		selected[name] = hostNetworkCounter{netCounters: curMap[name], identity: index}
 	}
-	return NetworkInfo{
-		RxBytesPerSec: roundTo(totalRx, 1),
-		TxBytesPerSec: roundTo(totalTx, 1),
-		Interfaces:    ifaces,
-		Available:     true,
+	if !identityKnown {
+		selected = nil
 	}
+	s.mu.Lock()
+	prev, prevAt, prevSource := s.prevNet, s.prevNetTime, s.prevNetSource
+	s.prevNet, s.prevNetTime, s.prevNetSource = selected, sampleAt, source
+	s.mu.Unlock()
+	if len(names) == 0 {
+		return NetworkInfo{Note: "未检测到可用于统计的宿主机网卡"}
+	}
+	if !identityKnown {
+		return NetworkInfo{Note: "无法核对宿主机网卡标识，等待可验证采样"}
+	}
+	if observed != nil {
+		observed.networkAt, observed.netSource, observed.network = sampleAt, source, selected
+	}
+	result := NetworkInfo{Note: "等待两个连续有效的同组网卡采样"}
+	if prevSource != source || !continuousHostInterval(prevAt, sampleAt) || sampleAt.Sub(prevAt) < 50*time.Millisecond {
+		return result
+	}
+	interval := networkHostInterval(prev, selected, HostInterval{Start: prevAt, End: sampleAt})
+	if interval.End.IsZero() {
+		return result
+	}
+	dt := interval.End.Sub(interval.Start).Seconds()
+	result.RxBytesPerSec, result.TxBytesPerSec = float64(interval.RxBytes)/dt, float64(interval.TxBytes)/dt
+	result.Interfaces = make([]NetInterface, 0, len(names))
+	for _, name := range names {
+		current, previous := selected[name], prev[name]
+		result.Interfaces = append(result.Interfaces, NetInterface{Name: name,
+			RxBps: float64(current.rxBytes-previous.rxBytes) / dt,
+			TxBps: float64(current.txBytes-previous.txBytes) / dt})
+	}
+	result.Available, result.Note = true, ""
+	return result
 }
 
-func readProcNetDev(procRoot string) (map[string]netCounters, error) {
-	// 优先读取 <procRoot>/1/net/dev：在挂载 /host/proc 或启用 pid: host 时可拿到宿主机真实物理网卡吞吐；
-	// 不存在时平滑回退到 <procRoot>/net/dev。
+func readProcNetDev(procRoot string) (map[string]netCounters, string, error) {
+	// procRoot/net is scoped to the reading process, even under a host proc mount.
 	f, err := os.Open(filepath.Join(procRoot, "1/net/dev"))
 	if err != nil {
-		f, err = os.Open(filepath.Join(procRoot, "net/dev"))
-	}
-	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer f.Close()
 
@@ -703,16 +730,19 @@ func readProcNetDev(procRoot string) (map[string]netCounters, error) {
 		iface := strings.TrimSpace(line[:colon])
 		fields := strings.Fields(line[colon+1:])
 		if len(fields) < 9 {
-			continue
+			return nil, "", fmt.Errorf("网卡 %s 计数列缺失", iface)
 		}
 		rx, err1 := strconv.ParseUint(fields[0], 10, 64)
 		tx, err2 := strconv.ParseUint(fields[8], 10, 64)
 		if err1 != nil || err2 != nil {
-			continue
+			return nil, "", fmt.Errorf("网卡 %s 计数无效", iface)
 		}
 		out[iface] = netCounters{rxBytes: rx, txBytes: tx}
 	}
-	return out, nil
+	if err := sc.Err(); err != nil {
+		return nil, "", err
+	}
+	return out, f.Name(), nil
 }
 
 // ---------- 温度（thermal_zone + hwmon）与风扇 ----------
@@ -808,10 +838,14 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 			if thermalTypeCount[baseType] > 1 {
 				name = fmt.Sprintf("%s #%d", baseType, thermalTypeCount[baseType])
 			}
-			zones = append(zones, ThermalZone{Name: name, TempC: roundTo(v/1000, 1), Source: "thermal"})
+			zones = append(zones, ThermalZone{
+				Name: name, TempC: roundTo(v/1000, 1), Source: "thermal",
+				Label: baseType, Channel: e.Name() + "/temp",
+			})
 		}
 	}
 
+	var stoppedFans []FanSensor
 	hwmonBase := filepath.Join(sysRoot, "class/hwmon")
 	if hwmons, err := os.ReadDir(hwmonBase); err == nil {
 		sortDirEntriesNumeric(hwmons)
@@ -829,6 +863,7 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 			if chip == "" {
 				chip = h.Name()
 			}
+			var device, controller string
 			// 严禁在启用休眠保护时轮询 Linux drivetemp hwmon：读取其 temp1_input 会向 SATA/SCSI 硬盘发送直通命令，
 			// 重置休眠倒计时或直接唤醒已休眠机械硬盘（盘温由 smartctl -n standby 按低频安全采集）。
 			// 对 USB 桥接盘、无法解析设备的 drivetemp（fail-closed）以及已手动排除/熔断的盘一律跳过。
@@ -854,6 +889,7 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 						continue
 					}
 					matchedPhys++
+					device = "/dev/" + bn
 					if IsBlockUSBBridge(sysRoot, bn) || sampler.isBreakerTrippedForDev(bn, now) {
 						skipDrivetemp = true
 						break
@@ -882,11 +918,17 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 				if matchedPhys == 0 || skipDrivetemp {
 					continue
 				}
+				if matchedPhys != 1 {
+					device = ""
+				}
 			}
 			// 对已手动排除或已触发 SMART 熔断的 NVMe 盘同步跳过 Linux nvme hwmon 轮询（读取其 temp1_input 会同步下发 NVME_LOG_SMART 管理命令）
 			if chip == "nvme" && (len(opts.SmartExcludeDisks) > 0 || sampler != nil) {
 				if devTarget, derr := filepath.EvalSymlinks(filepath.Join(dir, "device")); derr == nil {
 					ctrl := filepath.Base(devTarget)
+					if strings.HasPrefix(ctrl, "nvme") && isASCIIDigits(strings.TrimPrefix(ctrl, "nvme")) {
+						controller = ctrl
+					}
 					var nvmeModel string
 					for _, mp := range []string{
 						filepath.Join(devTarget, "model"),
@@ -905,12 +947,18 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 							skipNVMe = true
 						}
 					}
+					var namespace string
+					namespaceCount := 0
 					if !skipNVMe {
 						if nsEntries, nerr := os.ReadDir(devTarget); nerr == nil {
 							for _, ne := range nsEntries {
 								nn := ne.Name()
 								if !isPhysicalDiskName(nn) {
 									continue
+								}
+								if nvmeWholeRe.MatchString(nn) {
+									namespace = nn
+									namespaceCount++
 								}
 								if sampler.isBreakerTrippedForDev(nn, now) || matchesSMARTExclude(DiskSMART{Device: "/dev/" + nn, Model: nvmeModel}, opts.SmartExcludeDisks) {
 									skipNVMe = true
@@ -936,6 +984,10 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 					}
 					if skipNVMe {
 						continue
+					}
+					// Reuse the enumerated sysfs children. A controller number alone does not identify a namespace on multipath systems.
+					if controller != "" && namespaceCount == 1 {
+						device = "/dev/" + namespace
 					}
 				}
 			}
@@ -1000,7 +1052,11 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 						fullName = fmt.Sprintf("%s (%s)", fullName, h.Name())
 					}
 					seenTempNames[fullName] = true
-					zones = append(zones, ThermalZone{Name: fullName, TempC: roundTo(v/1000, 1), Source: "hwmon"})
+					zones = append(zones, ThermalZone{
+						Name: fullName, TempC: roundTo(v/1000, 1), Source: "hwmon",
+						Chip: chip, Label: lbl, Channel: h.Name() + "/" + fn,
+						Device: device, Controller: controller,
+					})
 				} else if strings.HasPrefix(fn, "fan") && strings.HasSuffix(fn, "_input") {
 					prefix := strings.TrimSuffix(fn, "_input")
 					raw, err := os.ReadFile(filepath.Join(dir, fn))
@@ -1021,17 +1077,18 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 						name = fmt.Sprintf("%s (%s)", name, h.Name())
 					}
 					seenFanNames[name] = true
-					fan := FanSensor{Name: name, RPM: rpm}
+					fan := FanSensor{Name: name, Chip: chip, Label: lbl, Channel: h.Name() + "/" + fn, RPM: rpm}
 					// 同步读取同目录 hwmon 真实 PWM 占空比（pwm<N>，0~255），避免按固定最高转速误判小尺寸高速扇；
 					// 0 RPM 停转或未接风扇接口不携带 BIOS 默认非零 PWM，防止报告误报虚假占空比。
 					idxStr := strings.TrimPrefix(prefix, "fan")
 					if rpm > 0 && isASCIIDigits(idxStr) {
+						if rawMode, err := os.ReadFile(filepath.Join(dir, "pwm"+idxStr+"_enable")); err == nil {
+							if mode, err := strconv.Atoi(strings.TrimSpace(string(rawMode))); err == nil && mode >= 0 {
+								fan.PWMEnable = &mode
+							}
+						}
 						if pwmBytes, perr := os.ReadFile(filepath.Join(dir, "pwm"+idxStr)); perr == nil {
 							if pwmVal, verr := strconv.Atoi(strings.TrimSpace(string(pwmBytes))); verr == nil && pwmVal >= 0 && pwmVal <= 255 {
-								// Linux hwmon 规范：pwm<N>_enable == 0 表示关闭调速（全速输出 100%）
-								if enBytes, eerr := os.ReadFile(filepath.Join(dir, "pwm"+idxStr+"_enable")); eerr == nil && strings.TrimSpace(string(enBytes)) == "0" {
-									pwmVal = 255
-								}
 								fan.HasPWM = true
 								fan.PWMRaw = pwmVal
 								fan.PWMPercent = int(math.Round(float64(pwmVal) * 100.0 / 255.0))
@@ -1056,6 +1113,8 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 			for _, f := range fans {
 				if f.RPM > 0 {
 					active = append(active, f)
+				} else {
+					stoppedFans = append(stoppedFans, f)
 				}
 			}
 			fans = active
@@ -1067,6 +1126,11 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 					break
 				}
 			}
+			for i, fan := range fans {
+				if i != chosen {
+					stoppedFans = append(stoppedFans, fan)
+				}
+			}
 			fans = fans[chosen : chosen+1]
 		}
 	}
@@ -1074,7 +1138,7 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 	if len(zones) == 0 && len(fans) == 0 {
 		return ThermalInfo{Available: false, Note: "未发现可读取的温度或风扇传感器"}
 	}
-	return ThermalInfo{Zones: zones, Fans: fans, Available: true}
+	return ThermalInfo{Zones: zones, Fans: fans, StoppedFans: stoppedFans, SampledAt: &now, Available: true}
 }
 
 // ---------- 物理磁盘探测、Sysfs 降级与 SMART 深度解析 ----------
@@ -1796,6 +1860,7 @@ func runSmartctlOnce(parentCtx context.Context, binPath string, args []string, b
 		return base, false
 	}
 
+	collectedAt := time.Now()
 	parsed, perr := ParseSmartJSONWithOptions(base, outBytes, opts)
 	if perr != nil {
 		base.Available = false
@@ -1808,6 +1873,10 @@ func runSmartctlOnce(parentCtx context.Context, binPath string, args []string, b
 		}
 		return base, false
 	}
+	if parsed.Available && parsed.Readings().TempC != nil {
+		parsed.TempSource = "smart"
+		parsed.TempSampledAt = &collectedAt
+	}
 	return parsed, true
 }
 
@@ -1818,17 +1887,18 @@ func ParseSmartJSON(base DiskSMART, rawJSON []byte) (DiskSMART, error) {
 
 // parseSmartAttrCount 针对 smartctl drivedb.h 拆解后的多字段复合值（如 "0 (0/1)" 或 "12 (Min/Max 10/40)"），
 // 优先提取前导主计数，防止把东芝/希捷/日立等 48 位打包高位字节误当成几十亿坏扇区触发假高危告警。
-func parseSmartAttrCount(rawVal int64, rawStr string) int64 {
+func parseSmartAttrCount(rawVal *int64, rawStr string) (int64, bool) {
 	s := strings.TrimSpace(rawStr)
-	if s != "" && strings.ContainsAny(s, " (/,;") {
-		end := strings.IndexAny(s, " (/,;")
-		if end > 0 {
-			if n, err := strconv.ParseInt(s[:end], 10, 64); err == nil && n >= 0 {
-				return n
-			}
-		}
+	if end := strings.IndexAny(s, " (/,;"); end > 0 {
+		s = s[:end]
 	}
-	return rawVal
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil && n >= 0 {
+		return n, true
+	}
+	if rawVal != nil && *rawVal >= 0 {
+		return *rawVal, true
+	}
+	return 0, false
 }
 
 // safeMulBytes 带 int64 溢出与物理上界（100 PB）保护的写入字节换算。
@@ -1864,36 +1934,36 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 			Bytes int64 `json:"bytes"`
 		} `json:"user_capacity"`
 		SmartStatus *struct {
-			Passed bool `json:"passed"`
+			Passed *bool `json:"passed"`
 		} `json:"smart_status"`
 		Temperature struct {
-			Current float64 `json:"current"`
+			Current *float64 `json:"current"`
 		} `json:"temperature"`
 		PowerOnTime struct {
-			Hours int64 `json:"hours"`
+			Hours *int64 `json:"hours"`
 		} `json:"power_on_time"`
-		PowerCycleCount    int64 `json:"power_cycle_count"`
+		PowerCycleCount    *int64 `json:"power_cycle_count"`
 		AtaSmartAttributes struct {
 			Table []struct {
 				ID    int    `json:"id"`
 				Name  string `json:"name"`
-				Value int    `json:"value"`
+				Value *int   `json:"value"`
 				Raw   struct {
-					Value  int64  `json:"value"`
+					Value  *int64 `json:"value"`
 					String string `json:"string"`
 				} `json:"raw"`
 			} `json:"table"`
 		} `json:"ata_smart_attributes"`
 		NVMeLog *struct {
-			CriticalWarning  int64   `json:"critical_warning"`
-			Temperature      float64 `json:"temperature"`
-			AvailableSpare   *int    `json:"available_spare"`
-			PercentageUsed   *int    `json:"percentage_used"`
-			DataUnitsWritten int64   `json:"data_units_written"`
-			PowerCycles      int64   `json:"power_cycles"`
-			PowerOnHours     int64   `json:"power_on_hours"`
-			UnsafeShutdowns  int64   `json:"unsafe_shutdowns"`
-			MediaErrors      int64   `json:"media_errors"`
+			CriticalWarning  *int64   `json:"critical_warning"`
+			Temperature      *float64 `json:"temperature"`
+			AvailableSpare   *int     `json:"available_spare"`
+			PercentageUsed   *int     `json:"percentage_used"`
+			DataUnitsWritten int64    `json:"data_units_written"`
+			PowerCycles      *int64   `json:"power_cycles"`
+			PowerOnHours     *int64   `json:"power_on_hours"`
+			UnsafeShutdowns  *int64   `json:"unsafe_shutdowns"`
+			MediaErrors      *int64   `json:"media_errors"`
 		} `json:"nvme_smart_health_information_log"`
 	}
 
@@ -1972,17 +2042,13 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 	}
 
 	if payload.SmartStatus != nil {
-		p := payload.SmartStatus.Passed
-		d.SMARTPassed = &p
+		d.SMARTPassed = payload.SmartStatus.Passed
 	}
-	if payload.Temperature.Current >= 1 && payload.Temperature.Current <= 120 {
-		d.TempC = payload.Temperature.Current
+	if t := payload.Temperature.Current; validSmartTemperature(t) {
+		d.TempC, d.reported.TempC = *t, t
 	}
-	d.PowerOnHours = payload.PowerOnTime.Hours
-	if payload.PowerCycleCount > 0 {
-		d.PowerCycleCount = payload.PowerCycleCount
-	}
-	d.HasSMARTAttrs = payload.NVMeLog != nil || len(payload.AtaSmartAttributes.Table) > 0
+	setSMARTCounter(&d.PowerOnHours, &d.reported.PowerOnHours, payload.PowerOnTime.Hours)
+	setSMARTCounter(&d.PowerCycleCount, &d.reported.PowerCycleCount, payload.PowerCycleCount)
 
 	if nl := payload.NVMeLog; nl != nil {
 		d.Kind = "NVMe SSD"
@@ -1994,18 +2060,19 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 			spare := *nl.AvailableSpare
 			d.AvailableSpare = &spare
 		}
-		d.MediaErrors = nl.MediaErrors
-		d.CriticalWarning = nl.CriticalWarning
-		d.UnsafeShutdowns = nl.UnsafeShutdowns
-		if nl.PowerCycles > 0 && d.PowerCycleCount <= 0 {
-			d.PowerCycleCount = nl.PowerCycles
+		setSMARTCounter(&d.MediaErrors, &d.reported.MediaErrors, nl.MediaErrors)
+		setSMARTCounter(&d.CriticalWarning, &d.reported.CriticalWarning, nl.CriticalWarning)
+		setSMARTCounter(&d.UnsafeShutdowns, &d.reported.UnsafeShutdowns, nl.UnsafeShutdowns)
+		if d.reported.PowerCycleCount == nil {
+			setSMARTCounter(&d.PowerCycleCount, &d.reported.PowerCycleCount, nl.PowerCycles)
 		}
-		if nl.Temperature >= 1 && nl.Temperature <= 120 && d.TempC <= 0 {
-			d.TempC = nl.Temperature
+		if d.reported.TempC == nil && validSmartTemperature(nl.Temperature) {
+			d.TempC, d.reported.TempC = *nl.Temperature, nl.Temperature
 		}
-		if nl.PowerOnHours > 0 && d.PowerOnHours <= 0 {
-			d.PowerOnHours = nl.PowerOnHours
+		if d.reported.PowerOnHours == nil {
+			setSMARTCounter(&d.PowerOnHours, &d.reported.PowerOnHours, nl.PowerOnHours)
 		}
+
 		if nl.DataUnitsWritten > 0 {
 			// NVMe 规范：1 data unit = 1000 * 512 bytes = 512,000 bytes
 			if b := safeMulBytes(nl.DataUnitsWritten, 512000); b > 0 {
@@ -2018,36 +2085,40 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 	wearPriority := 0
 	for _, attr := range payload.AtaSmartAttributes.Table {
 		lowName := strings.ToLower(strings.TrimSpace(attr.Name))
-		cntVal := parseSmartAttrCount(attr.Raw.Value, attr.Raw.String)
+		cntVal, countReported := parseSmartAttrCount(attr.Raw.Value, attr.Raw.String)
+		var count *int64
+		if countReported {
+			count = &cntVal
+		}
 		switch {
 		case attr.Name == "Start_Stop_Count" || attr.ID == 4:
-			d.StartStopCount = cntVal
+			setSMARTCounter(&d.StartStopCount, &d.reported.StartStopCount, count)
 		case attr.Name == "Reallocated_Sector_Ct" || attr.ID == 5:
-			d.ReallocatedSectorCt = cntVal
+			setSMARTCounter(&d.ReallocatedSectorCt, &d.reported.ReallocatedSectorCt, count)
 		case attr.Name == "Power_Cycle_Count" || attr.ID == 12:
-			d.PowerCycleCount = cntVal
+			setSMARTCounter(&d.PowerCycleCount, &d.reported.PowerCycleCount, count)
 		case attr.Name == "Load_Cycle_Count" || attr.ID == 193:
-			d.LoadCycleCount = cntVal
+			setSMARTCounter(&d.LoadCycleCount, &d.reported.LoadCycleCount, count)
 		case attr.Name == "Current_Pending_Sector" || attr.ID == 197:
-			d.PendingSectorCt = cntVal
+			setSMARTCounter(&d.PendingSectorCt, &d.reported.PendingSectorCt, count)
 		case attr.Name == "Offline_Uncorrectable" || attr.ID == 198:
-			d.UncorrectableSectorCt = cntVal
+			setSMARTCounter(&d.UncorrectableSectorCt, &d.reported.UncorrectableSectorCt, count)
 		case attr.Name == "UDMA_CRC_Error_Count" || attr.ID == 199:
-			d.UDMACRCErrorCt = cntVal
+			setSMARTCounter(&d.UDMACRCErrorCt, &d.reported.UDMACRCErrorCt, count)
 		case attr.Name == "Power_On_Hours" || attr.ID == 9:
-			if d.PowerOnHours == 0 && cntVal > 0 && cntVal < 1_000_000 {
-				d.PowerOnHours = cntVal
+			if d.reported.PowerOnHours == nil && cntVal < 1_000_000 {
+				setSMARTCounter(&d.PowerOnHours, &d.reported.PowerOnHours, count)
 			}
 		case attr.Name == "Temperature_Celsius" || attr.Name == "Airflow_Temperature_Cel" || attr.ID == 194 || attr.ID == 190:
-			if d.TempC <= 0 {
-				t := cntVal & 0xFF
-				if t >= 1 && t <= 120 {
-					d.TempC = float64(t)
+			if d.reported.TempC == nil && countReported {
+				t := float64(cntVal & 0xFF)
+				if validSmartTemperature(&t) {
+					d.TempC, d.reported.TempC = t, &t
 				}
 			}
 		default:
 			// 1. 严格按属性名白名单匹配 SSD 磨损指标；未知属性不再瞎猜 ID 231（温度）/ ID 233（NAND_Writes）
-			if d.Kind != "HDD" && attr.Value >= 0 && attr.Value <= 100 {
+			if d.Kind != "HDD" && attr.Value != nil && *attr.Value >= 0 && *attr.Value <= 100 {
 				prio := 0
 				switch attr.Name {
 				case "Media_Wearout_Indicator", "Wear_Leveling_Count", "Percent_Lifetime_Remain", "Percent_Lifetime_Used", "SSD_Life_Left", "Remaining_Lifetime_Perc", "Percent_Life_Remaining":
@@ -2058,8 +2129,8 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 					}
 				}
 				if prio > wearPriority {
-					rem := attr.Value
-					if attr.ID == 202 && cntVal > 0 && cntVal <= 1000 && (attr.Name == "Percent_Lifetime_Used" || (attr.Name == "Percent_Lifetime_Remain" && attr.Value == 100)) {
+					rem := *attr.Value
+					if attr.ID == 202 && cntVal > 0 && cntVal <= 1000 && (attr.Name == "Percent_Lifetime_Used" || (attr.Name == "Percent_Lifetime_Remain" && *attr.Value == 100)) {
 						rem = 100 - int(cntVal)
 						if rem < 0 {
 							rem = 0
@@ -2109,6 +2180,11 @@ func ParseSmartJSONWithOptions(base DiskSMART, rawJSON []byte, opts ProbeOptions
 		d.Kind = "SATA SSD"
 	}
 
+	d.HasSMARTAttrs = d.hasSMARTMeasurements()
+	if !d.HasSMARTAttrs && d.SMARTPassed == nil {
+		d.Available = false
+		d.HealthHeadline = "SMART 未返回可用读数"
+	}
 	EnrichDiskAssessment(&d, opts)
 	return d, nil
 }
@@ -2328,10 +2404,10 @@ func evaluateDiskHealth(d DiskSMART, opts ProbeOptions) (level, headline string)
 		return "warn", fmt.Sprintf("近 7 天出现新增坏扇区（+%d）· 建议尽快备份观察", newBad)
 	}
 	if d.ReallocatedSectorCt > 0 || d.PendingSectorCt > 0 {
-		return "warn", fmt.Sprintf("发现坏扇区记录（已替换 %d · 待检测 %d）", d.ReallocatedSectorCt, d.PendingSectorCt)
+		return "warn", "SMART 发现已替换或待检测的坏扇区"
 	}
 	if d.UsedPercent != nil && *d.UsedPercent >= 100 {
-		return "warn", "SSD 磨损已达标称上限（100%）· 无硬件报错，建议结合备用块留意备份"
+		return "warn", "SSD 磨损已达标称上限（100%）· 建议结合备用块留意备份"
 	}
 	if d.UsedPercent != nil && *d.UsedPercent >= 95 {
 		return "warn", fmt.Sprintf("SSD 已用寿命达 %d%% · 接近标称上限，建议加强备份", *d.UsedPercent)
@@ -2348,7 +2424,17 @@ func evaluateDiskHealth(d DiskSMART, opts ProbeOptions) (level, headline string)
 	if d.CRCDelta7d > 0 {
 		return "warn", fmt.Sprintf("近 7 天接口校验错误增加（C7 +%d）· 检查硬盘背板或线缆", d.CRCDelta7d)
 	}
-	return "ok", "SMART 健康状态良好"
+	if d.SMARTPassed != nil && *d.SMARTPassed {
+		return "ok", "SMART 自检通过"
+	}
+	r := d.Readings()
+	if r.CriticalWarning != nil && r.MediaErrors != nil {
+		return "ok", "NVMe 健康日志未记录严重告警或媒体错误"
+	}
+	if r.ReallocatedSectorCt != nil && r.PendingSectorCt != nil && r.UncorrectableSectorCt != nil {
+		return "ok", "SMART 未记录 05/C5/C6 坏扇区"
+	}
+	return "unknown", "SMART 健康判定所需读数不足"
 }
 
 func (s *Sampler) attachDiskIO(procRoot string, base []DiskSMART) []DiskSMART {
@@ -2428,6 +2514,7 @@ func DemoSystemInfo() SystemInfo {
 			Load15:        0.49,
 			RunningProcs:  2,
 			TotalProcs:    168,
+			LoadAvailable: true,
 			Available:     true,
 		},
 		Memory: MemInfo{
@@ -2452,7 +2539,7 @@ func DemoSystemInfo() SystemInfo {
 			Available: true,
 			Zones: []ThermalZone{
 				{Name: "coretemp · Package id 0", TempC: 58.0, Source: "hwmon"},
-				{Name: "nvme0 · Composite", TempC: 46.5, Source: "hwmon"},
+				{Name: "nvme0 · Composite", TempC: 46.5, Source: "hwmon", Chip: "nvme", Label: "Composite", Controller: "nvme0", Device: "/dev/nvme0n1"},
 				{Name: "pch_soc", TempC: 44.0, Source: "hwmon"},
 				{Name: "it8613 · 主板供电", TempC: 49.2, Source: "hwmon"},
 				{Name: "TCPU_PCI", TempC: 59.5, Source: "thermal"},
@@ -2466,8 +2553,8 @@ func DemoSystemInfo() SystemInfo {
 				{Name: "coretemp · Core 3", TempC: 56.5, Source: "hwmon"},
 			},
 			Fans: []FanSensor{
-				{Name: "it8613 · fan2（系统主风扇）", RPM: 620, HasPWM: true, PWMRaw: 102, PWMPercent: 40},
-				{Name: "it8613 · fan3（机箱高速扇）", RPM: 2610, HasPWM: true, PWMRaw: 102, PWMPercent: 40},
+				{Name: "it8613 · fan2", RPM: 620, HasPWM: true, PWMRaw: 102, PWMPercent: 40},
+				{Name: "it8613 · fan3", RPM: 2610, HasPWM: true, PWMRaw: 102, PWMPercent: 40},
 			},
 		},
 		Disks: []DiskSMART{

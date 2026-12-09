@@ -7,6 +7,7 @@ package iotop
 
 import (
 	"bufio"
+	"errors"
 	"math"
 	"net/netip"
 	"os"
@@ -24,36 +25,49 @@ type WriterProc struct {
 	PID              int      `json:"pid"`
 	Name             string   `json:"name"`
 	Command          string   `json:"command,omitempty"`
-	Container        string   `json:"container,omitempty"`       // 容器短 ID 或 systemd 服务名
-	Category         string   `json:"category"`                  // "docker" | "system" | "app"
-	Target           string   `json:"target,omitempty"`          // "sysdisk" | "datadisk" | "mixed" | "other"
-	WriteBytesPerSec float64  `json:"write_bytes_per_sec"`       // 实时物理落盘写入速率（B/s）
-	TotalWriteBytes  uint64   `json:"total_write_bytes"`         // 进程启动至今累计落盘写入字节
-	PeriodWriteBytes uint64   `json:"period_write_bytes,omitempty"` // 日/月/总周期榜单写入字节
-	ActiveFiles      []string `json:"active_files,omitempty"`    // 活跃写入文件路径
+	Container        string   `json:"container,omitempty"`          // 容器短 ID 或 systemd 服务名
+	Category         string   `json:"category"`                     // "docker" | "system" | "app"
+	Target           string   `json:"target,omitempty"`             // 兼容旧版的来源分类
+	ScopeHint        string   `json:"scope_hint,omitempty"`         // 本次或本窗口观测到的来源线索
+	ScopeUnknown     bool     `json:"scope_unknown,omitempty"`      // 至少一次有效观测没有来源线索
+	WriteBytesPerSec float64  `json:"write_bytes_per_sec"`          // 实时物理落盘写入速率（B/s）
+	TotalWriteBytes  uint64   `json:"total_write_bytes"`            // 进程启动至今累计落盘写入字节
+	PeriodWriteBytes uint64   `json:"period_write_bytes,omitempty"` // 当日/指定日期/本月/总累计榜单写入字节
+	ActiveFiles      []string `json:"active_files,omitempty"`       // 活跃写入文件路径
+	ObservedFiles    []string `json:"observed_files,omitempty"`     // 本轮查到的以写模式打开的文件
 }
 
 // ProcDelta 描述单次采样周期内单个进程/容器身份产生的新增写入增量与开机累计值。
 type ProcDelta struct {
-	Key             string
-	Name            string
-	Container       string
-	Category        string
-	Target          string
-	Command         string
-	ActiveFiles     []string
-	HasFileEvidence bool // 标记 Target 是否由真实 /proc/<pid>/fd 活跃文件或 jbd2 块设备精确判定
-	DeltaBytes      uint64
-	BootTotal       uint64
+	Key              string
+	Name             string
+	Container        string
+	Category         string
+	Target           string
+	Command          string
+	ActiveFiles      []string
+	HasFileEvidence  bool // 标记 Target 是否由真实 /proc/<pid>/fd 活跃文件或 jbd2 块设备精确判定
+	DeltaBytes       uint64
+	BootTotal        uint64
+	MeasuredBytes    uint64 // 同一个可验证 PID 的 write_bytes 差值，不扣除 cancelled_write_bytes
+	ScopeHint        string
+	ScopeUnknown     bool
+	DateScopeHint    string // clues from PIDs that contributed to DeltaBytes
+	DateScopeUnknown bool
 }
 
-// Snapshot 是 /api/writers 返回的完整实时写入追踪快照。
+// Snapshot 是 /api/writers 返回的写入追踪快照。
 type Snapshot struct {
 	GeneratedAt       time.Time           `json:"generated_at"`
 	Available         bool                `json:"available"`
-	Period            string              `json:"period,omitempty"`       // "live" | "day" | "month" | "total"
+	Period            string              `json:"period,omitempty"`       // "live" | "day" | "month" | "total" | "date"
 	PeriodLabel       string              `json:"period_label,omitempty"` // 周期中文标签
 	TrackedDays       int                 `json:"tracked_days,omitempty"`
+	TrackedSeconds    *int64              `json:"tracked_seconds,omitempty"`
+	BoundarySkipped   bool                `json:"boundary_skipped,omitempty"`
+	RankingTruncated  bool                `json:"ranking_truncated,omitempty"`
+	Demo              bool                `json:"demo,omitempty"`
+	MeasuredSince     time.Time           `json:"-"` // 已验证的计数差分区间起点
 	Note              string              `json:"note,omitempty"`
 	Mounts            map[string]string   `json:"mounts,omitempty"`     // dev base name -> primary readable mount point
 	AllMounts         map[string][]string `json:"all_mounts,omitempty"` // dev base name -> all mount points
@@ -127,15 +141,14 @@ func (s *Sampler) Reset() {
 	}
 	s.seeded = false
 	s.lastSampleAt = time.Time{}
+	s.last = Snapshot{}
 }
 
 func resolveProcRoot(procRoot string) string {
-	if procRoot != "" {
-		if _, err := os.Stat(filepath.Join(procRoot, "1")); err == nil {
-			return procRoot
-		}
+	if procRoot == "" {
+		return "/proc"
 	}
-	return "/proc"
+	return procRoot
 }
 
 // ResolveMounts 读取 /proc/1/mountinfo（回退 /proc/self/mountinfo）建立 块设备名 -> 可读挂载点 映射。
@@ -696,6 +709,7 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 			Mounts:      mounts,
 			AllMounts:   allMounts,
 		}
+		s.Reset()
 		s.mu.Lock()
 		s.last = snap
 		s.mu.Unlock()
@@ -713,6 +727,11 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 
 	nextMap := make(map[int]procSample, len(prevMap))
 	deltaAgg := make(map[string]*ProcDelta)
+	type contribution struct{ measured, dated bool }
+	type contributionCounts struct{ measured, dated, datedVerified int }
+	contributingPIDs := make(map[int]contribution)
+	contributingGroups := make(map[string]contributionCounts)
+	var measuredSince time.Time
 	var candidates []WriterProc
 	var readableIO, deniedIO int
 	bootTimeSec := readProcBootTime(procRoot)
@@ -726,13 +745,17 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 			continue
 		}
 		pidDir := filepath.Join(procRoot, e.Name())
-		// 先读 /proc/<pid>/stat 再读 /proc/<pid>/io，避免进程退出瞬间漏采 startTime 引发 PID 复用错算
-		startTime := readProcStartTime(filepath.Join(pidDir, "stat"))
+		statPath := filepath.Join(pidDir, "stat")
+		startTime := readProcStartTime(statPath)
 		rawWrite, rawCancel, err := readProcIOBytes(filepath.Join(pidDir, "io"))
 		if err != nil {
 			if os.IsPermission(err) {
 				deniedIO++
 			}
+			continue
+		}
+		// The PID can be reused between reading stat and io.
+		if startTime != 0 && readProcStartTime(statPath) != startTime {
 			continue
 		}
 		var wBytes uint64
@@ -743,8 +766,12 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 		nextMap[pid] = procSample{writeBytes: rawWrite, cancelledBytes: rawCancel, startTime: startTime, at: now}
 
 		var bps float64
-		var deltaBytes uint64
+		var deltaBytes, measuredBytes uint64
 		if prev, ok := prevMap[pid]; ok {
+			if startTime != 0 && startTime == prev.startTime && rawWrite >= prev.writeBytes {
+				measuredSince = prev.at
+				measuredBytes = rawWrite - prev.writeBytes
+			}
 			dt := now.Sub(prev.at).Seconds()
 			pidReused := startTime > 0 && prev.startTime > 0 && startTime != prev.startTime
 			if pidReused {
@@ -786,30 +813,49 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 			}
 		}
 
-		if bps < 1 && deltaBytes == 0 && wBytes < 64*1024 {
+		if bps < 1 && deltaBytes == 0 && measuredBytes == 0 && wBytes < 64*1024 {
 			continue
 		}
 
-		name := readTrimmed(filepath.Join(pidDir, "comm"))
+		name := sanitizeMountLabel(readTrimmed(filepath.Join(pidDir, "comm")))
 		if name == "" {
 			continue
 		}
 		cmd := readCmdline(filepath.Join(pidDir, "cmdline"), name)
 		container, cat := detectContainerOrService(filepath.Join(pidDir, "cgroup"), name, cmd)
+		if startTime != 0 && readProcStartTime(statPath) != startTime {
+			continue
+		}
 
 		key := name + "|" + container
+		if measuredBytes > 0 || deltaBytes > 0 {
+			counts := contributingGroups[key]
+			if measuredBytes > 0 {
+				counts.measured++
+			}
+			if deltaBytes > 0 {
+				counts.dated++
+				if measuredBytes > 0 {
+					counts.datedVerified++
+				}
+			}
+			contributingGroups[key] = counts
+			contributingPIDs[pid] = contribution{measuredBytes > 0, deltaBytes > 0}
+		}
 		if agg, ok := deltaAgg[key]; ok {
 			agg.DeltaBytes += deltaBytes
 			agg.BootTotal += wBytes
+			agg.MeasuredBytes += measuredBytes
 		} else {
 			deltaAgg[key] = &ProcDelta{
-				Key:        key,
-				Name:       name,
-				Container:  container,
-				Category:   cat,
-				Command:    cmd,
-				DeltaBytes: deltaBytes,
-				BootTotal:  wBytes,
+				Key:           key,
+				Name:          name,
+				Container:     container,
+				Category:      cat,
+				Command:       cmd,
+				DeltaBytes:    deltaBytes,
+				BootTotal:     wBytes,
+				MeasuredBytes: measuredBytes,
 			}
 		}
 
@@ -862,6 +908,9 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 		if candidates[i].WriteBytesPerSec != candidates[j].WriteBytesPerSec {
 			return candidates[i].WriteBytesPerSec > candidates[j].WriteBytesPerSec
 		}
+		if a, b := contributingPIDs[candidates[i].PID], contributingPIDs[candidates[j].PID]; a.measured != b.measured {
+			return a.measured
+		}
 		if candidates[i].TotalWriteBytes != candidates[j].TotalWriteBytes {
 			return candidates[i].TotalWriteBytes > candidates[j].TotalWriteBytes
 		}
@@ -903,27 +952,40 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 
 	sysBases := inferSystemDiskBasesAll(allMounts)
 	mntInfoCache := make(map[string]map[string]procMountEntry)
-	inspectGroupFiles := func(pids []int) (merged []string, mntTarget string, hasMntTarget bool) {
+	type scopeObservation struct {
+		target string
+		known  int
+	}
+	inspectGroupFiles := func(pids []int) (merged []string, mntTarget, liveTarget string, measured, dated scopeObservation) {
 		seen := make(map[string]bool)
 		for _, pid := range pids {
 			pidDir := filepath.Join(procRoot, strconv.Itoa(pid))
 			expectedStart := nextMap[pid].startTime
-			files, t, hasT := inspectWritableFilesWithMountTargetCached(pidDir, expectedStart, 4, allMounts, sysBases, mntInfoCache)
-			if hasT && t != "" {
-				mntTarget = mergeWriterTarget(mntTarget, t)
-				hasMntTarget = true
-			}
-			for _, fp := range files {
-				if !seen[fp] {
-					seen[fp] = true
-					merged = append(merged, fp)
-					if len(merged) >= 4 {
-						return merged, mntTarget, hasMntTarget
+			files, target, _, scope := inspectWritableFilesWithMountTargetCached(pidDir, expectedStart, 4, allMounts, sysBases, mntInfoCache)
+			mntTarget = mergeWriterTarget(mntTarget, target)
+			if scope != "" {
+				liveTarget = mergeWriterTarget(liveTarget, scope)
+				c := contributingPIDs[pid]
+				if c.measured {
+					measured.target = mergeWriterTarget(measured.target, scope)
+					measured.known++
+					if c.dated {
+						dated.target = mergeWriterTarget(dated.target, scope)
+						dated.known++
 					}
 				}
 			}
+			for _, fp := range files {
+				if len(merged) >= 4 {
+					break
+				}
+				if !seen[fp] {
+					seen[fp] = true
+					merged = append(merged, fp)
+				}
+			}
 		}
-		return merged, mntTarget, hasMntTarget
+		return merged, mntTarget, liveTarget, measured, dated
 	}
 
 	// 选取巡检对象：实时 Top 12 聚合键 + 其余键（含原 [12:24] 盲区）中累计写入最高且尚未有 FD 缓存的前 6 个
@@ -1036,17 +1098,37 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 
 	for _, g := range groups {
 		var freshFiles []string
-		var mntTarget string
-		var hasMntTarget bool
+		var mntTarget, liveScope string
+		var measured, dated scopeObservation
+		counts := contributingGroups[g.key]
 		if inspectSet[g.key] {
-			freshFiles, mntTarget, hasMntTarget = inspectGroupFiles(g.pids)
+			freshFiles, mntTarget, liveScope, measured, dated = inspectGroupFiles(g.pids)
 		}
-		target, files, hasEvidence := mergeMeta(g.key, g.proc.Name, g.proc.Command, g.proc.Container, freshFiles, mntTarget, hasMntTarget)
+		target, files, hasEvidence := mergeMeta(g.key, g.proc.Name, g.proc.Command, g.proc.Container, freshFiles, mntTarget, mntTarget != "")
+		if m := jbd2DevRe.FindStringSubmatch(strings.ToLower(g.proc.Name)); len(m) == 2 {
+			dev := m[1]
+			// 日志线程只有匹配现有设备时才提供来源线索。
+			if writerScopeHint(target) != "unknown" && (sysBases[parentDiskBase(dev)] || len(allMounts[dev]) > 0) {
+				liveScope = target
+				measured = scopeObservation{target, counts.measured}
+				dated = scopeObservation{target, counts.datedVerified}
+			}
+		}
+		g.proc.ScopeHint = writerScopeHint(liveScope)
+		if counts.dated > 0 {
+			g.proc.ScopeHint = writerScopeHint(dated.target)
+			g.proc.ScopeUnknown = dated.known < counts.dated
+		}
+		g.proc.ObservedFiles = freshFiles
 		g.proc.ActiveFiles = files
 		g.proc.Target = target
 		if agg, ok := deltaAgg[g.key]; ok {
 			agg.Target = target
 			agg.HasFileEvidence = hasEvidence
+			agg.ScopeHint = writerScopeHint(measured.target)
+			agg.ScopeUnknown = measured.known < counts.measured
+			agg.DateScopeHint = writerScopeHint(dated.target)
+			agg.DateScopeUnknown = dated.known < counts.dated
 			if len(files) > 0 {
 				if len(files) > 3 {
 					agg.ActiveFiles = append([]string(nil), files[:3]...)
@@ -1086,19 +1168,21 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 		}
 	}
 
-	// 实时快照保留全局前 24 个聚合键，若被大量数据盘进程挤占则额外保留最多 12 个系统盘/双盘进程，防止系统盘写入被淹没
+	// 保留整体前 24、各来源分组前 10，以及报告所需的传统系统盘候选。
 	outWriters := make([]WriterProc, 0, minInt(len(groups), 36))
-	included := make(map[string]bool, 36)
-	for i := 0; i < len(groups) && i < 24; i++ {
-		outWriters = append(outWriters, groups[i].proc)
-		included[groups[i].key] = true
-	}
+	scopeCounts := make(map[string]int, 4)
 	sysExtra := 0
-	for i := 24; i < len(groups) && sysExtra < 12; i++ {
-		t := groups[i].proc.Target
-		if t == "sysdisk" || t == "mixed" {
-			outWriters = append(outWriters, groups[i].proc)
-			included[groups[i].key] = true
+	for i, g := range groups {
+		proc := g.proc
+		scope := proc.ScopeHint
+		if proc.ScopeUnknown {
+			scope = "unknown"
+		}
+		scopeCounts[scope]++
+		if i < 24 || scopeCounts[scope] <= 10 {
+			outWriters = append(outWriters, proc)
+		} else if sysExtra < 12 && (proc.Target == "sysdisk" || proc.Target == "mixed") {
+			outWriters = append(outWriters, proc)
 			sysExtra++
 		}
 	}
@@ -1108,10 +1192,12 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 		Available:         true,
 		Period:            "live",
 		PeriodLabel:       "实时写入速率",
+		Note:              "基于可读进程计数。写入速率扣除已取消写入，盘组为来源线索。",
 		Mounts:            mounts,
 		AllMounts:         allMounts,
 		Writers:           outWriters,
 		HasInspectedFiles: inspectFiles,
+		MeasuredSince:     measuredSince,
 	}
 	if len(outWriters) == 0 {
 		snap.Note = "当前所有进程写入均处于极低空闲状态"
@@ -1160,6 +1246,15 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 	return snap, deltas
 }
 
+func writerScopeHint(target string) string {
+	switch target {
+	case "sysdisk", "datadisk", "mixed":
+		return target
+	default:
+		return "unknown"
+	}
+}
+
 func readProcIOBytes(path string) (writeBytes, cancelled uint64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -1167,12 +1262,17 @@ func readProcIOBytes(path string) (writeBytes, cancelled uint64, err error) {
 	}
 	defer f.Close()
 
+	var foundWriteBytes bool
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := sc.Text()
 		if strings.HasPrefix(line, "write_bytes:") {
 			v := strings.TrimSpace(strings.TrimPrefix(line, "write_bytes:"))
-			writeBytes, _ = strconv.ParseUint(v, 10, 64)
+			writeBytes, err = strconv.ParseUint(v, 10, 64)
+			if err != nil {
+				return 0, 0, err
+			}
+			foundWriteBytes = true
 		} else if strings.HasPrefix(line, "cancelled_write_bytes:") {
 			v := strings.TrimSpace(strings.TrimPrefix(line, "cancelled_write_bytes:"))
 			cancelled, _ = strconv.ParseUint(v, 10, 64)
@@ -1180,6 +1280,9 @@ func readProcIOBytes(path string) (writeBytes, cancelled uint64, err error) {
 	}
 	if err := sc.Err(); err != nil {
 		return 0, 0, err
+	}
+	if !foundWriteBytes {
+		return 0, 0, errors.New("missing write_bytes counter")
 	}
 	return writeBytes, cancelled, nil
 }
@@ -1368,35 +1471,36 @@ func isUserNetOrFuseFS(fsType string) bool {
 
 // inspectWritableFiles 检查进程的 /proc/<pid>/fd 与 fdinfo，筛选出以写模式（O_WRONLY / O_RDWR）打开的真实文件路径。
 func inspectWritableFiles(pidDir string, limit int) []string {
-	files, _, _ := inspectWritableFilesWithMountTargetCached(pidDir, 0, limit, nil, nil, nil)
+	files, _, _, _ := inspectWritableFilesWithMountTargetCached(pidDir, 0, limit, nil, nil, nil)
 	return files
 }
 
 // inspectWritableFilesWithMountTarget 在筛选可写打开文件的同时，校验进程 startTime 防 PID 复用，
 // 并按 fdinfo 中的 mnt_id 查表 /proc/<pid>/mountinfo 解析真实底层块设备（免疫 Docker 容器内挂载路径重映射）。
 func inspectWritableFilesWithMountTarget(pidDir string, expectedStartTime uint64, limit int, hostAllMounts map[string][]string, hostSysBases map[string]bool) ([]string, string, bool) {
-	return inspectWritableFilesWithMountTargetCached(pidDir, expectedStartTime, limit, hostAllMounts, hostSysBases, nil)
+	files, target, evidence, _ := inspectWritableFilesWithMountTargetCached(pidDir, expectedStartTime, limit, hostAllMounts, hostSysBases, nil)
+	return files, target, evidence
 }
 
-func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime uint64, limit int, hostAllMounts map[string][]string, hostSysBases map[string]bool, mntInfoCache map[string]map[string]procMountEntry) ([]string, string, bool) {
+func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime uint64, limit int, hostAllMounts map[string][]string, hostSysBases map[string]bool, mntInfoCache map[string]map[string]procMountEntry) ([]string, string, bool, string) {
 	const maxInspectFDs = 512
 	statPath := filepath.Join(pidDir, "stat")
 	if expectedStartTime > 0 {
 		if curStart := readProcStartTime(statPath); curStart == 0 || curStart != expectedStartTime {
-			return nil, "", false
+			return nil, "", false, ""
 		}
 	}
 	fdDir := filepath.Join(pidDir, "fd")
 	entries, err := os.ReadDir(fdDir)
 	if err != nil {
-		return nil, "", false
+		return nil, "", false, ""
 	}
 
 	var procMounts map[string]procMountEntry
 	mountsLoaded := false
 	seen := make(map[string]bool)
 	out := make([]string, 0, limit)
-	var mntTarget string
+	var mntTarget, scope string
 	var hasMntTarget bool
 
 	for i, e := range entries {
@@ -1437,8 +1541,10 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 					continue
 				}
 				var fdTgt string
+				var directMount bool
 				switch {
 				case me.fsType == "zfs":
+					directMount = me.source != ""
 					if hostSysBases[parentDiskBase("zfs:"+me.source)] {
 						fdTgt = "sysdisk"
 					} else {
@@ -1453,6 +1559,7 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 				case strings.HasPrefix(me.source, "/dev/"):
 					dev := resolveMountDevName(me.source, me.majMin, me.fsType)
 					if dev != "" && dev != "." && !strings.HasPrefix(dev, "loop") {
+						directMount = stdBlockNameRe.MatchString(dev) || len(hostAllMounts[dev]) > 0
 						if hostSysBases[parentDiskBase(dev)] {
 							fdTgt = "sysdisk"
 						} else {
@@ -1463,6 +1570,9 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 				if fdTgt != "" {
 					mntTarget = mergeWriterTarget(mntTarget, fdTgt)
 					hasMntTarget = true
+					if directMount {
+						scope = mergeWriterTarget(scope, fdTgt)
+					}
 				}
 			}
 		}
@@ -1475,10 +1585,10 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 	}
 	if expectedStartTime > 0 {
 		if curStart := readProcStartTime(statPath); curStart == 0 || curStart != expectedStartTime {
-			return nil, "", false
+			return nil, "", false, ""
 		}
 	}
-	return out, mntTarget, hasMntTarget
+	return out, mntTarget, hasMntTarget, scope
 }
 
 func isFDWritable(fdinfoPath string) bool {
@@ -1682,10 +1792,11 @@ func mergeWriterTarget(a, b string) string {
 }
 
 // ClassifyWriterTarget 综合活跃写入文件挂载点与进程特征，将写入进程归类为：
-//   "sysdisk"  主写系统盘/eMMC
-//   "datadisk" 主写用户硬盘/存储池（不直接磨损 eMMC）
-//   "mixed"    同时写入系统盘与用户硬盘
-//   "other"    暂无法判定落盘位置
+//
+//	"sysdisk"  主写系统盘/eMMC
+//	"datadisk" 主写用户硬盘/存储池（不直接磨损 eMMC）
+//	"mixed"    同时写入系统盘与用户硬盘
+//	"other"    暂无法判定落盘位置
 func ClassifyWriterTarget(name, cmd, container string, activeFiles []string) string {
 	t, _ := ClassifyWriterTargetDetailed(name, cmd, container, activeFiles, nil)
 	return t
@@ -1833,6 +1944,7 @@ func DemoSnapshot() Snapshot {
 	return Snapshot{
 		GeneratedAt: now,
 		Available:   true,
+		Demo:        true,
 		Mounts: map[string]string{
 			"mmcblk0p1（演示数据）": "/boot",
 			"mmcblk0p2（演示数据）": "/boot/efi",

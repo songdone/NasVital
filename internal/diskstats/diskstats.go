@@ -14,6 +14,7 @@ import (
 // RawStat 是某个块设备在某一时刻的原始累计计数器值（直接来自内核，单调递增，重启后清零）。
 type RawStat struct {
 	Device          string
+	DeviceNumber    string // major:minor
 	ReadsCompleted  uint64 // 第 4 列：成功完成的读请求次数
 	SectorsRead     uint64 // 第 6 列：读取的扇区数（每扇区固定 512 字节）
 	WritesCompleted uint64 // 第 8 列：成功完成的写请求次数
@@ -22,16 +23,7 @@ type RawStat struct {
 
 // ReadRaw 读取 procRoot/diskstats；若默认 "/host/proc" 未挂载，自动回退读取容器自带的 "/proc/diskstats"。
 func ReadRaw(procRoot string) (map[string]RawStat, error) {
-	if procRoot == "" {
-		procRoot = "/proc"
-	}
-	path := filepath.Join(procRoot, "diskstats")
-	if filepath.Clean(procRoot) != "/proc" {
-		if _, err := os.Stat(path); err != nil {
-			path = "/proc/diskstats"
-		}
-	}
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Join(resolveProcRoot(procRoot), "diskstats"))
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +46,7 @@ func ReadRaw(procRoot string) (map[string]RawStat, error) {
 		}
 		out[name] = RawStat{
 			Device:          name,
+			DeviceNumber:    fields[0] + ":" + fields[1],
 			ReadsCompleted:  reads,
 			SectorsRead:     sectorsRead,
 			WritesCompleted: writes,
@@ -64,4 +57,11 @@ func ReadRaw(procRoot string) (map[string]RawStat, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func resolveProcRoot(procRoot string) string {
+	if procRoot == "" {
+		return "/proc"
+	}
+	return procRoot
 }
