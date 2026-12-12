@@ -58,8 +58,8 @@ services:
 | `EMMCGUARD_INTERVAL` | `-interval` | `5m` | eMMC 寄存器与物理盘 SMART 巡检周期（支持 `10s`~`24h`） |
 | `EMMCGUARD_RETAIN` | `-retain` | `4320h` | 历史数据默认保留时长（180 天；首次在页面「设置」保存后会由 `settings.json` 接管） |
 | `EMMCGUARD_MINGAP` | `-mingap` | `1h` | 同设备两次历史样本落盘最小间隔（可在「设置」中调整） |
-| `EMMCGUARD_SYSROOT` | `-sysroot` | `/sys` | Linux sysfs 根目录，可指定宿主机挂载路径 |
-| `EMMCGUARD_PROCROOT` | `-procroot` | `/proc` | Linux procfs 根目录，可指定宿主机挂载路径 |
+| `EMMCGUARD_SYSROOT` | `-sysroot` | `/sys` | Linux sysfs 根目录，可指定宿主机挂载路径；指向不存在的目录时自动回退 `/sys`，路径存在但内容不完整时显示缺测 |
+| `EMMCGUARD_PROCROOT` | `-procroot` | `/proc` | Linux procfs 根目录，可指定宿主机挂载路径；指向不存在的目录时自动回退 `/proc`，路径存在但内容不完整时显示缺测 |
 | `EMMCGUARD_DATA` | `-data` | `/data` | 历史数据与配置文件持久化目录 |
 | `EMMCGUARD_AUTH_USER` | *(无 CLI)* | *(空)* | 可选：全新部署首次启动预置管理员用户名（需与 `EMMCGUARD_AUTH_PASS` 同配，防公网初始化空窗；已设密码时不覆盖，生效后建议移除） |
 | `EMMCGUARD_AUTH_PASS` | *(无 CLI)* | *(空)* | 可选：全新部署首次启动预置管理员密码（8~128 位含字母与数字且禁弱口令；生效后建议移除明文变量） |
@@ -106,7 +106,7 @@ go build -o emmcguard ./cmd/emmcguard
 
 # 多架构 Docker 镜像构建
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.4.4 -t yourname/nasvital:0.4.4 --push .
+  --build-arg VERSION=0.4.5 -t yourname/nasvital:0.4.5 --push .
 ```
 
 ## 技术原理简述

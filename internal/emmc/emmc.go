@@ -108,7 +108,7 @@ func ScanDevices(sysRoot string) ([]Device, error) {
 	blockDir := filepath.Join(sysRoot, "block")
 	entries, err := os.ReadDir(blockDir)
 	if err != nil {
-		return nil, fmt.Errorf("读取 %s 失败：%w", blockDir, err)
+		return nil, fmt.Errorf("读取 %s 失败：%w；请确认 Compose 中的 EMMCGUARD_SYSROOT 指向已挂载的目录，或删除该变量使用容器自带 /sys", blockDir, err)
 	}
 
 	var devices []Device

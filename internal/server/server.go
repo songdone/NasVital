@@ -175,6 +175,8 @@ func New(cfg Config) (*Server, error) {
 		}
 		cfg.ScanInterval = 5 * time.Minute
 	}
+	// 兼容旧版 Compose 里残留的 /host/sys、/host/proc：未挂载时回退到容器自带视图。
+	cfg.SysRoot, cfg.ProcRoot = normalizeRoots(cfg.SysRoot, cfg.ProcRoot)
 	// 先打开 AuthStore（在写入 settings.json 之前，以免首次启动写出 settings.json 被误判为老版本升级）
 	authStore, err := store.OpenAuth(cfg.DataDir, cfg.ResetAuth)
 	if err != nil {

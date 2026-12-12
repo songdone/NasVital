@@ -17,7 +17,7 @@ import (
 	webui "emmcguard/web"
 )
 
-var version = "0.4.4"
+var version = "0.4.5"
 
 func main() {
 	listen := flag.String("listen", envOr("EMMCGUARD_LISTEN", ":5000"), "监听地址")
