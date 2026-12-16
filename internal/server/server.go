@@ -233,6 +233,17 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if archiveIsolated && archiveDir != cfg.DataDir {
+		// Old archives could mix real eMMC rows with demo fixtures. The
+		// original file stays untouched; bring back only unambiguous eMMC
+		// history into the isolated real archive.
+		n, importErr := dailyIO.ImportLegacyEMMCOnce(filepath.Join(cfg.DataDir, "daily_io.json"))
+		if importErr != nil {
+			log.Printf("恢复旧版 eMMC 每日写入记录失败：%v", importErr)
+		} else if n > 0 {
+			log.Printf("已从旧数据归档恢复 %d 条 eMMC 每日写入记录", n)
+		}
+	}
 	dailyIO.SetFlushInterval(time.Duration(st.FlushIntervalMin) * time.Minute)
 
 	smartDaily, err := store.OpenDiskSmart(archiveDir, retainDays)
@@ -1580,6 +1591,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, iotop.Snapshot{
 			GeneratedAt: time.Now(),
 			Available:   false,
+			Demo:        s.cfg.Demo,
 			Period:      period,
 			Note:        "已在「设置」中关闭进程写入排行追踪以节省 CPU，如需排查写入元凶请重新开启",
 		})
@@ -1680,6 +1692,8 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 			Container:        e.Container,
 			Category:         e.Category,
 			Target:           target,
+			ScopeHint:        store.WriterScopesFromHint(target, e.ScopeUnknown).Hint(),
+			ScopeUnknown:     e.ScopeUnknown,
 			PeriodWriteBytes: e.PeriodBytes,
 			TotalWriteBytes:  e.AllTimeBytes,
 			ActiveFiles:      files,
@@ -1704,6 +1718,7 @@ func (s *Server) handleWriters(w http.ResponseWriter, r *http.Request) {
 	resp := iotop.Snapshot{
 		GeneratedAt: time.Now(),
 		Available:   liveSnap.Available || len(writers) > 0,
+		Demo:        s.cfg.Demo || liveSnap.Demo,
 		Period:      period,
 		PeriodLabel: periodLabel,
 		TrackedDays: trackedDays,
@@ -1961,11 +1976,16 @@ func (s *Server) handleDailyIO(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.RUnlock()
 	sum := s.dailyIO.Summary(device, days, s.hist, devSize)
-	if s.cfg.Demo {
-		sum.Demo = true
-		sum.Rolling24hWrittenBytes, sum.Rolling24hTrackedSeconds = demoRollingDiskIO(device)
-	}
+	s.applyDemoDailySummary(&sum, device)
 	writeJSON(w, http.StatusOK, sum)
+}
+
+func (s *Server) applyDemoDailySummary(sum *store.DailyIOSummary, device string) {
+	if !s.cfg.Demo || sum == nil {
+		return
+	}
+	sum.Demo = true
+	sum.Rolling24hWrittenBytes, sum.Rolling24hTrackedSeconds = demoRollingDiskIO(device)
 }
 
 // These fixtures simulate a separate 24-hour window for the demo devices.

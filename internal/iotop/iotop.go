@@ -25,16 +25,16 @@ type WriterProc struct {
 	PID              int      `json:"pid"`
 	Name             string   `json:"name"`
 	Command          string   `json:"command,omitempty"`
-	Container        string   `json:"container,omitempty"`          // 容器短 ID 或 systemd 服务名
-	Category         string   `json:"category"`                     // "docker" | "system" | "app"
-	Target           string   `json:"target,omitempty"`             // 兼容旧版的来源分类
-	ScopeHint        string   `json:"scope_hint,omitempty"`         // 本次或本窗口观测到的来源线索
-	ScopeUnknown     bool     `json:"scope_unknown,omitempty"`      // 至少一次有效观测没有来源线索
-	WriteBytesPerSec float64  `json:"write_bytes_per_sec"`          // 实时物理落盘写入速率（B/s）
-	TotalWriteBytes  uint64   `json:"total_write_bytes"`            // 进程启动至今累计落盘写入字节
-	PeriodWriteBytes uint64   `json:"period_write_bytes,omitempty"` // 当日/指定日期/本月/总累计榜单写入字节
-	ActiveFiles      []string `json:"active_files,omitempty"`       // 活跃写入文件路径
-	ObservedFiles    []string `json:"observed_files,omitempty"`     // 本轮查到的以写模式打开的文件
+	Container        string   `json:"container,omitempty"`      // 容器短 ID 或 systemd 服务名
+	Category         string   `json:"category"`                 // "docker" | "system" | "app"
+	Target           string   `json:"target,omitempty"`         // 兼容旧版的来源分类
+	ScopeHint        string   `json:"scope_hint,omitempty"`     // 本次或本窗口观测到的来源线索
+	ScopeUnknown     bool     `json:"scope_unknown,omitempty"`  // 至少一次有效观测没有来源线索
+	WriteBytesPerSec float64  `json:"write_bytes_per_sec"`      // 实时物理落盘写入速率（B/s）
+	TotalWriteBytes  uint64   `json:"total_write_bytes"`        // 进程启动至今累计落盘写入字节
+	PeriodWriteBytes uint64   `json:"period_write_bytes"`       // 当日/指定日期/本月/总累计榜单写入字节
+	ActiveFiles      []string `json:"active_files,omitempty"`   // 活跃写入文件路径
+	ObservedFiles    []string `json:"observed_files,omitempty"` // 本轮查到的以写模式打开的文件
 }
 
 // ProcDelta 描述单次采样周期内单个进程/容器身份产生的新增写入增量与开机累计值。
@@ -1118,6 +1118,8 @@ func (s *Sampler) SampleWithDeltas(procRoot string, inspectFiles bool) (Snapshot
 		if counts.dated > 0 {
 			g.proc.ScopeHint = writerScopeHint(dated.target)
 			g.proc.ScopeUnknown = dated.known < counts.dated
+		} else if counts.measured > 0 {
+			g.proc.ScopeUnknown = measured.known < counts.measured
 		}
 		g.proc.ObservedFiles = freshFiles
 		g.proc.ActiveFiles = files
@@ -1275,7 +1277,11 @@ func readProcIOBytes(path string) (writeBytes, cancelled uint64, err error) {
 			foundWriteBytes = true
 		} else if strings.HasPrefix(line, "cancelled_write_bytes:") {
 			v := strings.TrimSpace(strings.TrimPrefix(line, "cancelled_write_bytes:"))
-			cancelled, _ = strconv.ParseUint(v, 10, 64)
+			var perr error
+			cancelled, perr = strconv.ParseUint(v, 10, 64)
+			if perr != nil {
+				return 0, 0, perr
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -1504,7 +1510,7 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 	var hasMntTarget bool
 
 	for i, e := range entries {
-		if len(out) >= limit || i >= maxInspectFDs {
+		if i >= maxInspectFDs {
 			break
 		}
 		fdName := e.Name()
@@ -1560,10 +1566,12 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 					dev := resolveMountDevName(me.source, me.majMin, me.fsType)
 					if dev != "" && dev != "." && !strings.HasPrefix(dev, "loop") {
 						directMount = stdBlockNameRe.MatchString(dev) || len(hostAllMounts[dev]) > 0
-						if hostSysBases[parentDiskBase(dev)] {
-							fdTgt = "sysdisk"
-						} else {
-							fdTgt = "datadisk"
+						if directMount {
+							if hostSysBases[parentDiskBase(dev)] {
+								fdTgt = "sysdisk"
+							} else {
+								fdTgt = "datadisk"
+							}
 						}
 					}
 				}
@@ -1577,7 +1585,7 @@ func inspectWritableFilesWithMountTargetCached(pidDir string, expectedStartTime 
 			}
 		}
 		clean := sanitizeMountLabel(target)
-		if seen[clean] {
+		if len(out) >= limit || seen[clean] {
 			continue
 		}
 		seen[clean] = true
@@ -1851,16 +1859,14 @@ func classifyWriterTargetDetailedOpts(name, cmd, container string, activeFiles [
 	// jbd2/<dev>-<n> 内核日志线程直接绑定具体块设备，按块设备名精准归属（兼容 15 字符截断）
 	if m := jbd2DevRe.FindStringSubmatch(lowName); len(m) == 2 {
 		dev := m[1]
-		if strings.HasPrefix(dev, "mmcblk") {
-			return "sysdisk", true
-		}
-		if sysBases := inferSystemDiskBasesAll(allMounts); len(sysBases) > 0 {
+		sysBases := inferSystemDiskBasesAll(allMounts)
+		if len(sysBases) > 0 {
 			if sysBases[parentDiskBase(dev)] {
 				return "sysdisk", true
 			}
 			return "datadisk", true
 		}
-		return "sysdisk", false
+		return "unknown", false
 	}
 
 	// 容器进程（Docker/Podman）的 ActiveFiles 为容器挂载命名空间路径，绝不套用宿主机 / 根挂载兜底

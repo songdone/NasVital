@@ -102,7 +102,7 @@ func (s *Server) handleWritersWindow(w http.ResponseWriter, period string, now t
 	case len(resp.Writers) == 0:
 		resp.Note = "已覆盖的采样中，未观测到可归入排行的进程写入。"
 	default:
-		resp.Note = "仅统计有可读进程计数且可验证的采样区间。写入量为进程 write_bytes 差值，盘组为来源线索。"
+		resp.Note = "仅统计有可读进程计数且可验证的采样区间。窗口写入量为内核 write_bytes 原始差值（不扣 cancelled_write_bytes），盘组为来源线索；日期归档则为扣除已取消写入后的净额。"
 	}
 	if result.BoundarySkipped {
 		resp.Note += "已跳过跨越查询边界的采样组。"

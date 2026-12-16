@@ -233,6 +233,9 @@ func TestV030EndpointsDailyIOWritersSettingsReport(t *testing.T) {
 	if len(rep.EMMC) == 0 || len(rep.Disks) == 0 || len(rep.TopWriters) == 0 || rep.DailyIO.TrackedDays < 20 {
 		t.Fatalf("incomplete report: emmc=%d disks=%d writers=%d tracked=%d", len(rep.EMMC), len(rep.Disks), len(rep.TopWriters), rep.DailyIO.TrackedDays)
 	}
+	if !rep.Demo || !rep.DailyIO.Demo || rep.DailyIO.Rolling24hTrackedSeconds <= 0 {
+		t.Fatalf("demo report daily summary missing demo/24h decoration: %+v", rep.DailyIO)
+	}
 	if sanitized := sanitizeText("IP 192.168.1.20 /tmp/zfsv3/nvme12/13800138000/data Z999000012345"); strings.Contains(sanitized, "13800138000") || strings.Contains(sanitized, "192.168.1.20") || strings.Contains(sanitized, "Z999000012345") {
 		t.Fatalf("sanitizeText leaked PII: %q", sanitized)
 	}
@@ -979,8 +982,8 @@ func TestRound2ServerRegressions(t *testing.T) {
 	if rep.OverallLevel != "warn" || !strings.Contains(rep.OverallReason, "系统盘") {
 		t.Fatalf("expected report overall_level=warn citing sysdisk when show_lifespan_estimate=true, got %q (%s)", rep.OverallLevel, rep.OverallReason)
 	}
-	if len(rep.EMMC) == 0 || rep.EMMC[0].LevelLabel == "" {
-		t.Fatalf("expected ReportEMMC.LevelLabel populated, got %+v", rep.EMMC)
+	if len(rep.EMMC) == 0 || rep.EMMC[0].LevelLabel == "" || rep.EMMC[0].Level != "warn" {
+		t.Fatalf("expected short-lifespan EMMC level/label upgraded to warn, got %+v", rep.EMMC)
 	}
 
 	// 3. The daily endurance summary and legacy counter window cannot fill
@@ -1259,5 +1262,27 @@ func TestReAuditReportIPv6AndLifespan(t *testing.T) {
 	}
 	if !isShortRemainLifespan(dSmartNoTBW, sumHigh, "sda", 1000) {
 		t.Fatalf("SMART SSD with UsedPercent=50 and TotalWrittenBytes=0 should trigger isShortRemainLifespan (<180d)")
+	}
+}
+
+func TestDemoWritersRankingKeepsDemoFlagForAllPeriods(t *testing.T) {
+	s := newTestServer(t)
+	defer s.Close()
+	for _, period := range []string{"live", "day", "month", "total", "today", "24h", "7d", "30d"} {
+		rec := httptest.NewRecorder()
+		s.handleWriters(rec, httptest.NewRequest(http.MethodGet, "/api/writers?period="+period, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("period=%s status=%d", period, rec.Code)
+		}
+		var snap struct {
+			Demo    bool  `json:"demo"`
+			Writers []any `json:"writers"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+			t.Fatal(err)
+		}
+		if !snap.Demo || len(snap.Writers) == 0 {
+			t.Fatalf("period=%s demo flag or rows missing: %s", period, rec.Body.String())
+		}
 	}
 }

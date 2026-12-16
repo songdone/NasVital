@@ -67,7 +67,7 @@ services:
 | `EMMCGUARD_DOCKER_STATS_SOCKET` | *(无 CLI)* | *(空)* | 可选：Docker 统计 API 的 Unix 套接字绝对路径（默认关闭，要求 API 1.41 或更新版本） |
 | `EMMCGUARD_DEMO` | `-demo` | `false` | 启动本地演示模式（不读取真实硬件，仅用于 UI 预览与开发测试） |
 
-演示归档独立保存在 `demo-history/`。如果检测到旧版演示记录曾写入真实数据目录，原始归档文件保留，新的真实归档从 `collected-history/` 开始。旧版主机历史缺少采集来源标识，新版从 `host-telemetry-v2/` 开始累计，保留旧文件。网卡吞吐采用 PID 1 的网卡计数，网卡标识不可核对时显示缺测。若在 OrbStack 运行，Linux 采集范围是虚拟机暴露的设备和传感器。
+演示归档独立保存在 `demo-history/`。如果检测到旧版演示记录曾写入真实数据目录，原始归档文件保留，新的真实归档从 `collected-history/` 开始；来源明确的原生 eMMC（`mmcblk0`、`mmcblk1` 等）旧日记录会一次性恢复到真实归档，跳过演示设备、身份冲突项和已有日期，不重复导入。旧版主机历史缺少采集来源标识，新版从 `host-telemetry-v2/` 开始累计，保留旧文件。网卡吞吐采用 PID 1 的网卡计数，网卡标识不可核对时显示缺测。若在 OrbStack 运行，Linux 采集范围是虚拟机暴露的设备和传感器。
 
 ### 容器流量采集（可选）
 
@@ -106,7 +106,7 @@ go build -o emmcguard ./cmd/emmcguard
 
 # 多架构 Docker 镜像构建
 docker buildx build --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.4.5 -t yourname/nasvital:0.4.5 --push .
+  --build-arg VERSION=0.4.6 -t yourname/nasvital:0.4.6 --push .
 ```
 
 ## 技术原理简述

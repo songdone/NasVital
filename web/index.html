@@ -425,7 +425,7 @@
 </div>
 
 <main class="page" id="mainContent">
-  <p class="mini muted" id="archiveSourceNotice" hidden>检测到旧版演示归档。原文件已保留，当前页面从隔离后的真实采集归档读取历史。</p>
+  <p class="mini muted" id="archiveSourceNotice" hidden>检测到旧版演示归档。原文件已保留，当前页面从隔离后的真实采集归档读取历史；来源明确的原生 eMMC 旧日记录会自动恢复到真实归档。</p>
   <div class="alert-banner" id="connBanner" role="alert" hidden>
     <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
     <span class="alert-banner-text" id="connBannerText"></span>
@@ -440,7 +440,7 @@
           <svg class="i sm" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
           <span id="cockpitTitleText">eMMC 系统盘健康监测</span>
           <span class="scope-tag scope-bridge" id="cockpitModeBadge" hidden></span>
-          <span class="scope-tag scope-sys" title="本区块所有寿命与写入指标仅针对系统盘本身，不含机械盘或存储池">仅统计系统盘</span>
+          <span class="scope-tag scope-sys" title="本区块寿命评估针对系统盘；下方整盘写入与分区统计可通过分析磁盘选择任一磁盘">寿命与系统盘</span>
         </h1>
         <div class="device-pills" id="devicePills" role="group" aria-label="选择监控的 eMMC 设备"></div>
       </div>
@@ -907,14 +907,14 @@
 
       <article class="gpanel span-5 sys-fan-card" aria-labelledby="sysFanHeading">
         <div class="gpanel-head wrap-head">
-          <h3 class="gpanel-title" id="sysFanHeading">风扇转速</h3>
+          <h3 class="gpanel-title" id="sysFanHeading">风扇实时转速</h3>
           <div class="head-tools">
             <span class="mini-pill" id="sysFanBadge">—</span>
             <button class="icon-mini-btn fan-motion-button" id="sysFanMotion" type="button" aria-controls="sysFansBody" hidden>暂停动画</button>
           </div>
         </div>
         <div id="sysFansBody">
-          <div class="empty-inline">正在读取风扇转速…</div>
+          <div class="empty-inline">正在读取风扇实时转速…</div>
         </div>
         <details class="sensor-details" id="sysFanDetails" hidden>
           <summary>风扇信号详情<span id="sysFanDetailsCount"></span></summary>
@@ -1253,7 +1253,7 @@
           <div class="setting-compact-grid">
             <label class="setting-compact-cell" for="setSpikeMult">
               <strong>高写尖峰倍率</strong>
-              <small>超 30 天均值该倍数橙色高亮</small>
+              <small>超 30 天抗尖峰参考日均该倍数橙色高亮</small>
               <input id="setSpikeMult" class="setting-input num full" type="number" min="1.5" max="10" step="0.5" value="2.5">
             </label>
             <label class="setting-compact-cell" for="setDailyWarnGB">

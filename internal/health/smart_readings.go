@@ -84,7 +84,7 @@ func (d DiskSMART) hasSMARTMeasurements() bool {
 }
 
 func validSmartTemperature(temp *float64) bool {
-	return temp != nil && *temp >= -40 && *temp <= 120
+	return temp != nil && validTemperatureCelsius(*temp)
 }
 
 func setSMARTCounter(value *int64, reported **int64, incoming *int64) {

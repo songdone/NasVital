@@ -1378,12 +1378,14 @@
   }
 
   function fmtBytesPerDay(bytesPerDay) {
-    if (bytesPerDay == null || Number.isNaN(bytesPerDay) || bytesPerDay <= 0) return "0 B/天";
-    if (bytesPerDay >= 1e12) return (bytesPerDay / 1e12).toFixed(2) + " TB/天";
-    if (bytesPerDay >= 1e9) return (bytesPerDay / 1e9).toFixed(2) + " GB/天";
-    if (bytesPerDay >= 1e6) return (bytesPerDay / 1e6).toFixed(1) + " MB/天";
-    if (bytesPerDay >= 1e3) return (bytesPerDay / 1e3).toFixed(1) + " KB/天";
-    return Math.round(bytesPerDay) + " B/天";
+    if (bytesPerDay == null || bytesPerDay === "" || Number.isNaN(Number(bytesPerDay))) return "—";
+    const value = Math.max(0, Number(bytesPerDay));
+    if (value <= 0) return "0 B/天";
+    if (value >= 1e12) return (value / 1e12).toFixed(2) + " TB/天";
+    if (value >= 1e9) return (value / 1e9).toFixed(2) + " GB/天";
+    if (value >= 1e6) return (value / 1e6).toFixed(1) + " MB/天";
+    if (value >= 1e3) return (value / 1e3).toFixed(1) + " KB/天";
+    return Math.round(value) + " B/天";
   }
 
   function fmtRemainDays(days) {
@@ -2211,7 +2213,6 @@
           setHtmlIfChanged(els.lifespanRingHost, lifespanRingSvg(null, heroLevel, false, false, {
             centerMain: isExt4Breaker ? "熔断" : "ext4",
             centerSub: isExt4Breaker ? "SMART避让" : "实测追踪",
-            forceArcPct: 100,
           }));
         } else {
           setHtmlIfChanged(els.lifespanRingHost, lifespanRingSvg(calc.remainPct, heroLevel, calc.isOverNominal, !isSmart && !isExt4Est));
@@ -2296,9 +2297,11 @@
           if (els.lifespanBudgetRail) els.lifespanBudgetRail.hidden = !showBudgetBar;
           if (showBudgetBar) {
             const totStr = fmtBytesTotal(calc.totalRatedBytes);
-            const factorTag = calc.smartCalibrated ? "SMART" : (state.enduranceFactor + "×");
+            const factorTag = calc.smartCalibrated ? "SMART" : (calc.tierCalibrated ? "实测校准" : (state.enduranceFactor + "×"));
             if (els.lifespanBudgetTitle) {
-              els.lifespanBudgetTitle.textContent = calc.smartCalibrated ? "推算耐写额度进度" : "保守耐写额度进度";
+              els.lifespanBudgetTitle.textContent = calc.smartCalibrated
+                ? "推算耐写额度进度"
+                : (calc.tierCalibrated ? "实测档位校准额度进度" : "保守耐写额度进度");
             }
             if (els.lifespanBudgetTotal) {
               els.lifespanBudgetTotal.textContent = "总额 " + totStr + " (" + factorTag + ")";
@@ -2306,25 +2309,30 @@
             }
             let barPct = 0;
             let usedText = "";
-            if (dev.ext4_total_written_bytes > 0 && !calc.smartCalibrated) {
+            if (isExt4Est && dev.ext4_total_written_bytes > 0) {
               const rawPct = (Number(dev.ext4_total_written_bytes) / calc.totalRatedBytes) * 100;
               barPct = Math.min(100, Math.max(0, rawPct));
-              usedText = (isExt4Est ? "ext4 已写 " : "已写 ") + fmtBytesTotal(dev.ext4_total_written_bytes) + " (" + rawPct.toFixed(1) + "%)";
+              usedText = "ext4 已写 " + fmtBytesTotal(dev.ext4_total_written_bytes) + " (" + rawPct.toFixed(1) + "%)";
             } else if (isSmart && dev.total_written_bytes > 0) {
-              const rawPct = calc.usedPct != null ? calc.usedPct : ((Number(dev.total_written_bytes) / calc.totalRatedBytes) * 100);
-              barPct = Math.min(100, Math.max(0, rawPct));
-              usedText = "累计写入 " + fmtBytesTotal(dev.total_written_bytes) + " (" + rawPct.toFixed(1) + "%)";
+              if (calc.usedPct != null) {
+                barPct = Math.min(100, Math.max(0, calc.usedPct));
+                usedText = "累计写入 " + fmtBytesTotal(dev.total_written_bytes) + " · SMART 已用寿命 " + calc.usedPct + "%";
+              } else {
+                const rawPct = (Number(dev.total_written_bytes) / calc.totalRatedBytes) * 100;
+                barPct = Math.min(100, Math.max(0, rawPct));
+                usedText = "累计写入 " + fmtBytesTotal(dev.total_written_bytes) + "（占当前基准额度 " + rawPct.toFixed(1) + "%）";
+              }
             } else if (calc.usedPct != null) {
               barPct = Math.min(100, Math.max(0, calc.usedPct));
               const estUsedBytes = calc.totalRatedBytes * (barPct / 100);
-              usedText = "估算已耗 " + fmtBytesTotal(estUsedBytes) + " (" + barPct.toFixed(0) + "%)";
+              usedText = (calc.tierCalibrated ? "档位校准折算已耗 " : "估算已耗 ") + fmtBytesTotal(estUsedBytes) + " (" + barPct.toFixed(0) + "%)";
             } else {
               usedText = "等待累计写入数据";
             }
 
             let remainText = "—";
             if (calc.isOverNominal) {
-              const overBytes = dev.ext4_total_written_bytes > calc.totalRatedBytes
+              const overBytes = isExt4Est && dev.ext4_total_written_bytes > calc.totalRatedBytes
                 ? dev.ext4_total_written_bytes - calc.totalRatedBytes
                 : 0;
               remainText = overBytes > 0 ? ("超出标称 +" + fmtBytesTotal(overBytes)) : "已超出标称上限";
@@ -2373,7 +2381,7 @@
         } else if (calc.usedHistDailyFallback) {
           els.lifespanRateVal.title = "基于 SMART 累计写入 " + fmtBytesTotal(dev.total_written_bytes) + " ÷ 已通电 " + fmtHoursAsAge(dev.power_on_hours);
         } else if (disk && (disk.avg_daily_bytes_7d > 0 || disk.avg_daily_bytes_30d > 0)) {
-          els.lifespanRateVal.title = "近 7 天日均 " + fmtBytesPerDay(disk.avg_daily_bytes_7d) + " · 近 30 天日均 " + fmtBytesPerDay(disk.avg_daily_bytes_30d);
+          els.lifespanRateVal.title = "近 7 天抗尖峰参考日均 " + fmtBytesPerDay(disk.avg_daily_bytes_7d) + " · 近 30 天抗尖峰参考日均 " + fmtBytesPerDay(disk.avg_daily_bytes_30d);
         } else {
           els.lifespanRateVal.title = "";
         }
@@ -2400,7 +2408,9 @@
               : "";
           }
         } else {
-          els.lifespanBudgetLabel.textContent = calc.smartCalibrated ? "推算剩余可写额度" : "保守剩余可写额度";
+          els.lifespanBudgetLabel.textContent = calc.smartCalibrated
+            ? "推算剩余可写额度"
+            : (calc.tierCalibrated ? "实测校准剩余额度" : "保守剩余可写额度");
           els.lifespanBudgetVal.textContent = "容量未知";
           els.lifespanBudgetVal.title = "";
         }
@@ -2474,7 +2484,7 @@
         }
         if (els.calmPoint2Text) {
           if (calc.isThermalCrit) {
-            els.calmPoint2Text.innerHTML = "当前系统盘温度已超过安全高危阈值（" + escapeHtml(dev.temp_c > 0 ? dev.temp_c.toFixed(0) + " °C" : "高温") + "），可能引发过热降速或保护性掉盘；请检查风扇转速、防尘网与散热贴片。";
+            els.calmPoint2Text.innerHTML = "当前系统盘温度已超过安全高危阈值（" + escapeHtml(Number.isFinite(dev.temp_c) ? dev.temp_c.toFixed(0) + " °C" : "高温") + "），可能引发过热降速或保护性掉盘；请检查风扇转速、防尘网与散热贴片。";
           } else if (calc.level === "crit") {
             if (!isSmart && dev.pre_eol_info === 3) {
               els.calmPoint2Text.innerHTML = "官方固件已上报<b>备用块严重不足 (<code>EOL 0x03</code>)</b>，代表颗粒可能进入只读保护或掉盘风险期；请优先导出系统配置与重要应用数据。";
@@ -2591,7 +2601,7 @@
           const bTone = lvl === "crit" ? "crit" : lvl === "warn" ? "warn" : (usedP != null && usedP >= 60 ? "amber" : lvl === "ok" ? "ok" : "unknown");
           els.regDiagBadge.className = "diag-pill " + bTone;
           els.regDiagBadge.textContent = usedP != null
-            ? ("已用 " + usedP + "%" + (dev.temp_c > 0 ? " · " + dev.temp_c.toFixed(0) + "°C" : ""))
+            ? ("已用 " + usedP + "%" + (Number.isFinite(dev.temp_c) ? " · " + dev.temp_c.toFixed(0) + "°C" : ""))
             : (dev.smart_available ? (EOL_SHORT[lvl] || "正常") : unavailLbl);
         }
         if (els.regWearHost) {
@@ -2618,7 +2628,7 @@
                 Math.min(100, usedP),
                 uTone,
                 fmtBytesTotal(dev.total_written_bytes),
-                dev.temp_c > 0 ? ("当前 " + dev.temp_c.toFixed(0) + " °C") : "",
+                Number.isFinite(dev.temp_c) ? ("当前 " + dev.temp_c.toFixed(0) + " °C") : "",
                 "SMART 主机累计写入量",
                 "由硬盘控制器统计的历史累计写入总量，可用于校准 TBW 消耗速度。"
               );
@@ -2645,7 +2655,7 @@
         }
         if (els.regEolHost) {
           const sparePart = dev.available_spare != null ? "备用块 " + dev.available_spare + "%" : "";
-          const tempPart = dev.temp_c > 0 ? "温度 " + dev.temp_c.toFixed(0) + " °C" : "";
+          const tempPart = Number.isFinite(dev.temp_c) ? "温度 " + dev.temp_c.toFixed(0) + " °C" : "";
           const headline = (dev.health && dev.health.headline) || [sparePart, tempPart].filter(Boolean).join(" · ") || "等待 SMART 自检读数";
           const smartStages = [
             { key: "ok", hex: "PASS", name: "健康正常", sub: "无关键告警", cls: "s-ok" },
@@ -3371,7 +3381,7 @@
     els.writeWindowMetric.textContent = unit ? number + " " + unit : number;
     els.writeWindowCoverage.textContent = coverage;
     els.writeWindowNote.textContent = bounds ? note + " 采样窗口（主机 " + (timezone === "Z" ? "UTC" : "UTC" + (timezone || "")) + "）" + bounds + "。图表时刻按浏览器时区显示。" : note;
-    els.dailyIoDemo.hidden = !report?.demo;
+    els.dailyIoDemo.hidden = !(state.dailyIO?.demo || state.writeWindow?.demo);
     [[els.dailyIoToday, els.dailyIoTodayCoverage, report?.quick?.today],
       [els.dailyIoRolling, els.dailyIoRollingCoverage, report?.quick?.["24h"]]].forEach(([amount, span, quick]) => {
       const measured = measuredWriteValue(quick, false);
@@ -3470,6 +3480,7 @@
   function renderDailyIOChart(summary, emptyMessage) {
     const host = els.dailyIoChartHost;
     if (!host) return;
+    if (els.dailyIoDemo) els.dailyIoDemo.hidden = !(summary?.demo || state.dailyIO?.demo || state.writeWindow?.demo);
 
     const reqDays = state.dailyIoDays || 30;
     const rawDays = (summary && summary.days) || [];
@@ -3649,9 +3660,9 @@
       const placed = [];
       for (let i = 0; i < peakCandidates.length && placed.length < 4; i++) {
         const c = peakCandidates[i];
-        if (placed.some((p) => Math.abs(p.cx - c.cx) < 44)) continue;
+        if (placed.some((p) => Math.abs(p.cx - c.cx) < 74)) continue;
         placed.push(c);
-        const label = (c.gb >= 100 ? c.gb.toFixed(0) : c.gb.toFixed(1)) + "G";
+        const label = (c.gb >= 100 ? c.gb.toFixed(0) : c.gb.toFixed(1)) + " GB/天";
         barsSvg += '<text class="chart-ref-label" x="' + c.cx.toFixed(1) + '" y="' + Math.max(11, c.by - 4).toFixed(1) + '" text-anchor="middle" fill="var(--warn)">' + label + "</text>";
       }
     }
@@ -3668,7 +3679,7 @@
     if (els.dailyIoReference) {
       const spikeRule = (avgGB > 0 ? "达到参考值的 " + spikeMult + " 倍" : "") +
         (isEMMC ? (avgGB > 0 ? "或" : "") + "达到 " + warnGB + " GB/天" : "");
-      els.dailyIoReference.textContent = "近期平滑参考日均 " + (avgGB > 0 ? fmtBytesPerDay(avg30) : "—") +
+      els.dailyIoReference.textContent = "近 30 天抗尖峰参考日均 " + (avgGB > 0 ? fmtBytesPerDay(avg30) : "—") +
         "，用于识别高写入日。" + (spikeRule ? "单日写入" + spikeRule + "时高亮。" : "") +
         (isAggregated ? "柱高按每组有记录日期的写入量取日均。" : "");
     }
@@ -3841,7 +3852,7 @@
       const facts = [WRITERS_PERIOD_LABELS[period]];
       if (available && !snap.demo) {
         if (archive) facts.push("可读进程计数，扣除已取消写入", "按采样结束日归档");
-        else facts.push(live ? "基于可读进程计数" : "仅覆盖可验证的可读进程采样");
+        else facts.push(live ? "基于可读进程计数" : "仅覆盖可验证采样 · write_bytes 原始差值（不扣取消写入）");
       }
       if (!live && !archive && available) {
         const coverage = Number(snap.tracked_seconds);
@@ -3865,8 +3876,9 @@
         const category = w.category === "docker" ? "docker" : w.category === "system" ? "system" : "";
         const categoryName = w.container || (category === "docker" ? "容器" : category === "system" ? "系统服务" : "进程");
         const liveRate = live ? Number(w.write_bytes_per_sec) || 0 : 0;
-        const { num, unit } = fmtBytesParts(Number(w.period_write_bytes) || 0);
-        const value = live ? fmtBytesPerSec(liveRate) : num + " " + unit;
+        const hasPeriodBytes = w.period_write_bytes != null && Number.isFinite(Number(w.period_write_bytes));
+        const periodParts = fmtBytesParts(hasPeriodBytes ? Number(w.period_write_bytes) : 0);
+        const value = live ? fmtBytesPerSec(liveRate) : (hasPeriodBytes ? periodParts.num + " " + periodParts.unit : "—");
         const paths = (live ? w.observed_files || [] : archive ? w.active_files || [] : []).slice(0, 3);
         const files = paths.length ? '<div class="writer-files">' + paths.map((path) => {
           const preview = path.replace(/[0-9a-f]{64}/gi, (id) => id.slice(0, 12) + "…");
@@ -4675,7 +4687,7 @@
     const controllers = new Map();
     const hotDevices = new Set();
     for (const reading of thermal.zones || []) {
-      if (!Number.isFinite(reading.temp_c) || reading.temp_c <= 0) continue;
+      if (!Number.isFinite(reading.temp_c)) continue;
       const disk = reading.device && disksByDevice.get(reading.device);
       if (disk && temperatureSkipLabels[disk.skip_reason]) continue;
       const name = splitSensorName(reading.name);
@@ -4820,13 +4832,16 @@
     return rpm > 0 && fan.has_pwm && fan.pwm_enable !== 0 ? Math.max(0, Math.min(100, Math.round(Number(fan.pwm_percent) || 0))) : null;
   }
 
-  function fanReading(rpm, duty, rawDuty, mode) {
+  function fanReading(rpm, duty, rawDuty, mode, channel) {
     let status = duty === null ? (rpm > 0 ? "运转中" : "无转速信号") : "PWM " + duty + "%";
     if (mode === 0) status = "调速关闭";
     if (rawDuty !== null && mode === 1) status += " · 手动";
     if (rawDuty !== null && mode >= 2) status += " · 自动";
     if (rawDuty !== null) status += " · 寄存器 " + rawDuty + "/255";
-    return '<strong>' + rpm.toLocaleString("en-US") + ' <small>RPM</small></strong>' +
+    const sourceTitle = channel
+      ? "当前转速，直接读取内核 hwmon 的 fanN_input"
+      : "当前转速（演示数据或未提供内核通道）";
+    return '<strong title="' + sourceTitle + '" aria-label="当前转速 ' + rpm + ' RPM">' + rpm.toLocaleString("en-US") + ' <small>RPM</small></strong>' +
       '<span class="sensor-meta">' + status + '</span>';
   }
 
@@ -4845,7 +4860,7 @@
       return '<li class="sensor-row' + (raw ? '' : ' fan-overview-row') + '">' +
         (raw ? '' : FAN_DIAL) +
         '<span class="sensor-name">' + escapeHtml(raw ? fan.name : label) + (meta ? '<span class="sensor-meta">' + meta + '</span>' : '') + '</span>' +
-        '<span class="sensor-reading">' + fanReading(rpm, duty, raw && fan.has_pwm ? (fan.pwm_raw ?? 0) : null, fan.pwm_enable) + '</span>' +
+        '<span class="sensor-reading">' + fanReading(rpm, duty, raw && fan.has_pwm ? (fan.pwm_raw ?? 0) : null, fan.pwm_enable, fan.channel) + '</span>' +
         '</li>';
     }).join("") + '</ul>';
   }
@@ -4874,7 +4889,7 @@
       const arc = row.querySelector(".fan-duty-arc");
       arc.toggleAttribute("hidden", duty === null || duty === 0);
       arc.setAttribute("stroke-dasharray", ((duty || 0) * 2 / 3).toFixed(2) + " 100");
-      row.querySelector(".sensor-reading").innerHTML = fanReading(rpm, duty, null, fan.pwm_enable);
+      row.querySelector(".sensor-reading").innerHTML = fanReading(rpm, duty, null, fan.pwm_enable, fan.channel);
     });
   }
 
@@ -4882,8 +4897,17 @@
     const host = els.sysFansBody;
     if (!host) return;
     const fans = thermal.fans || [];
-    const signals = fans.concat(thermal.stopped_fans || []);
-    els.sysFanBadge.textContent = fans.length ? fans.length + " 路" : "未读取";
+    const stoppedFans = thermal.stopped_fans || [];
+    const signals = fans.concat(stoppedFans);
+    const activeCount = signals.filter((fan) => Number(fan.rpm) > 0).length;
+    if (els.sysFanBadge) {
+      els.sysFanBadge.textContent = signals.length
+        ? (activeCount === signals.length ? signals.length + " 路" : "运转 " + activeCount + " / " + signals.length + " 路")
+        : "未读取";
+      els.sysFanBadge.title = signals.length && activeCount !== signals.length
+        ? "当前 " + activeCount + " 路有转速信号，另有 " + (signals.length - activeCount) + " 路无转速信号"
+        : "";
+    }
     els.sysFanMotion.hidden = !fans.some((fan) => Number(fan.rpm) > 0);
     els.sysFanDetails.hidden = !signals.length;
     els.sysFanDetailsCount.textContent = signals.length ? " · " + signals.length + " 路" : "";

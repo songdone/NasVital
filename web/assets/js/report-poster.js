@@ -197,6 +197,7 @@
 
     let remainBytes = null;
     let smartCalibrated = false;
+    let tierCalibrated = false;
     let impliedTBW = null;
     if (isSmart && !isExt4Est && primary.smart_available && usedPct != null && usedPct >= 2 && totalWritten > 0) {
       const impliedTotal = totalWritten / (usedPct / 100);
@@ -209,6 +210,7 @@
       if (!isSmart && daily.calibrated_tier_bytes > 0 && worstTyp >= 1 && worstTyp <= 10) {
         const remainTiers = Math.max(0, 11 - worstTyp);
         remainBytes = daily.calibrated_tier_bytes * remainTiers;
+        tierCalibrated = true;
       } else {
         remainBytes = sizeBytes * factor * remainFrac;
       }
@@ -370,9 +372,6 @@
     if (isExt4Breaker && effectiveLevel === "ok") {
       effectiveLevel = "warn";
     }
-    if (!showEst && isExt4Est) {
-      effectiveLevel = isExt4Breaker ? "warn" : "ok";
-    }
 
     let objBasis = isSmart ? "SMART 官方固件健康判定" : "JEDEC 寄存器硬件判定";
     let objHeadline = "健康良好";
@@ -428,6 +427,7 @@
       isWarmup,
       hasMeasuredWindow,
       smartCalibrated,
+      tierCalibrated,
       usedExt4Daily,
       isOverNominal,
       effectiveLevel,
@@ -476,6 +476,7 @@
         const flashPart = d.flash_ref && d.flash_ref.nand_type ? " · 参考颗粒 " + d.flash_ref.nand_type : "";
         const dIsSmart = isSmartSysDev(d);
         const dIsExt4 = isExt4EstDev(d);
+        const dLevel = em.dev && d.name === em.dev.name ? em.effectiveLevel : d.level;
         if (dIsExt4) {
           const roleTag = d.role ? " · " + d.role : "";
           const dBreaker = isExt4BreakerDev(d);
@@ -487,9 +488,10 @@
               ? Math.min(100, Math.round((Number(d.ext4_total_written_bytes) / (Number(d.size_bytes) * factor)) * 100))
               : null;
             const dLvl = dBreaker ? "warn" : (dUsed == null ? "unknown" : (dUsed >= 80 ? "warn" : "ok"));
+            const mdLvl = em.dev && d.name === em.dev.name && em.effectiveLevel === "warn" ? "warn" : dLvl;
             const rem = dUsed == null ? "未知" : (dUsed >= 100 ? "超出标称(" + factor + "×)" : Math.max(0, 100 - dUsed) + "%（" + factor + "×估算）");
             const breakerNote = dBreaker ? " · SMART 探测已熔断" : "";
-            lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + roleTag + "：" + (LEVEL_TEXT[dLvl] || dLvl) + breakerNote + " · 估算余量 " + rem + flashPart + extPart);
+            lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + roleTag + "：" + (LEVEL_TEXT[mdLvl] || mdLvl) + breakerNote + " · 估算余量 " + rem + flashPart + extPart);
           }
         } else if (dIsSmart) {
           const rem = d.used_percent >= 0 ? Math.max(0, 100 - d.used_percent) + "%" : "未知";
@@ -497,15 +499,19 @@
           const spareTxt = d.available_spare != null ? " · 备用块 " + d.available_spare + "%" : "";
           const wrTxt = d.total_written_bytes > 0 ? " · 累计写入 " + fmtBytesHuman(d.total_written_bytes) : "";
           const ageTxt = d.power_on_hours > 0 ? " · 已服役 " + fmtHoursAge(d.power_on_hours) : "";
-          lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + roleTag + "：" + (LEVEL_TEXT[d.level] || d.level) + " · 剩余健康 " + rem + flashPart + spareTxt + wrTxt + ageTxt + extPart);
+          lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + roleTag + "：" + (LEVEL_TEXT[dLevel] || dLevel) + " · 剩余健康 " + rem + flashPart + spareTxt + wrTxt + ageTxt + extPart);
         } else {
           const worst = validWorstLifeTime(d.life_time_typ_a, d.life_time_typ_b);
           const rem = worst === 11 ? "超出标称" : (d.used_percent >= 0 ? Math.max(0, 100 - d.used_percent) + "%" : "未知");
-          lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + "：" + (LEVEL_TEXT[d.level] || d.level) + " · 标称余量 " + rem + flashPart + " · 高速缓存(A) " + fmtTierSafe(d.life_time_typ_a) + " / 主存(B) " + fmtTierSafe(d.life_time_typ_b) + " · 备用块状态 EOL " + fmtEolHexSafe(d.pre_eol_info) + extPart);
+          lines.push("- **" + d.name + "**" + (d.model ? "（" + d.model + "）" : "") + "：" + (LEVEL_TEXT[dLevel] || dLevel) + " · 标称余量 " + rem + flashPart + " · 高速缓存(A) " + fmtTierSafe(d.life_time_typ_a) + " / 主存(B) " + fmtTierSafe(d.life_time_typ_b) + " · 备用块状态 EOL " + fmtEolHexSafe(d.pre_eol_info) + extPart);
         }
       });
       const multiTag = (report.emmc || []).length > 1 ? "（" + em.dev.name + "）" : "";
-      const fmtRateDay = (v) => (Number(v) > 0 ? fmtBytesHuman(v) + "/天" : (em.hasMeasuredWindow ? "0 B/天" : "采样中"));
+      const dailyDays = (em.daily && em.daily.days) || [];
+      const windowCovered = (n) => dailyDays.slice(-n).some((d) => Number(d.tracked_secs) > 0);
+      const fmtRateDay = (v, covered = em.hasMeasuredWindow) => (Number(v) > 0 ? fmtBytesHuman(v) + "/天" : (covered ? "0 B/天" : "采样中"));
+      const has7Coverage = windowCovered(7);
+      const has30Coverage = windowCovered(30);
       if (em.showEst) {
         const cleanConf = String(em.confText || "").replace(/（/g, " · ").replace(/）/g, "");
         lines.push("- **长期稳定预估剩余时长" + multiTag + "**：" + em.estText + (cleanConf ? "（" + cleanConf + "）" : ""));
@@ -514,13 +520,13 @@
       const trackedSecs = Number(em.daily.tracked_seconds) || 0;
       if (trackedDays >= 1) {
         const primaryRateLbl = em.usedExt4Daily ? "ext4 建盘日均 " : "";
-        lines.push("- **稳定日均写入" + multiTag + "**：" + primaryRateLbl + fmtRateDay(em.stableDaily) + " · 近 7 天日均 " + fmtRateDay(em.daily.avg_daily_bytes_7d) + " · 近 30 天日均 " + fmtRateDay(em.daily.avg_daily_bytes_30d));
+        lines.push("- **稳定日均写入" + multiTag + "**：" + primaryRateLbl + fmtRateDay(em.stableDaily) + " · 近 7 天抗尖峰参考日均 " + fmtRateDay(em.daily.avg_daily_bytes_7d, has7Coverage) + " · 近 30 天抗尖峰参考日均 " + fmtRateDay(em.daily.avg_daily_bytes_30d, has30Coverage));
       } else {
         const durTxt = trackedSecs >= 3600
           ? (trackedSecs / 3600).toFixed(1) + " 小时"
           : Math.max(1, Math.round(trackedSecs / 60)) + " 分钟";
         if (em.isWarmup) {
-          lines.push("- **稳定日均写入" + multiTag + "**：本地采样积累中" + (trackedSecs > 0 ? "（已测 " + durTxt + "，满 24 小时解锁稳定均值）" : "（等待建立基线）"));
+          lines.push("- **稳定日均写入" + multiTag + "**：本地采样积累中" + (trackedSecs > 0 ? "（已测 " + durTxt + "，满 24 小时解锁稳定基线）" : "（等待建立基线）"));
         } else {
           const localPart = trackedSecs > 0
             ? " · 本地已测 " + durTxt + (em.usedExt4Daily && em.daily.stable_daily_bytes > 0 ? "（折算 " + fmtRateDay(em.daily.stable_daily_bytes) + "）" : "")
@@ -550,21 +556,23 @@
     if (mem.available) {
       lines.push("- **内存占用**：" + (mem.usage_percent || 0).toFixed(1) + "%（" + (mem.used_mb / 1024).toFixed(2) + " / " + (mem.total_mb / 1024).toFixed(2) + " GB）");
     }
-    lines.push("- **实时网络吞吐**：下行 " + fmtBpsHuman(sys.rx_bytes_per_sec) + " · 上行 " + fmtBpsHuman(sys.tx_bytes_per_sec));
+    const netAvailable = sys.rx_bytes_per_sec != null && sys.tx_bytes_per_sec != null;
+    lines.push("- **实时网络吞吐**：" + (netAvailable ? "下行 " + fmtBpsHuman(sys.rx_bytes_per_sec) + " · 上行 " + fmtBpsHuman(sys.tx_bytes_per_sec) : "未采集"));
     const sysFansMd = sys.fans || [];
     const pwmSuffix = fanPWMSummary(sysFansMd);
-    if (sys.max_temp_c > 0) {
+    const hasMaxTemp = sys.max_temp_c != null && Number.isFinite(Number(sys.max_temp_c));
+    if (hasMaxTemp) {
       let fanTxt = "";
       if (sysFansMd.length) {
         const maxRpm = Math.max(...sysFansMd.map((f) => Number(f.rpm) || 0));
         fanTxt = sysFansMd.length > 1
-          ? " · 风扇 " + sysFansMd.length + " 路（最高 " + maxRpm + " RPM" + pwmSuffix + "）"
-          : " · 风扇 " + maxRpm + " RPM" + pwmSuffix;
+          ? " · 风扇实时转速 " + sysFansMd.length + " 路（当前最高 " + maxRpm + " RPM" + pwmSuffix + "）"
+          : " · 风扇实时转速 " + maxRpm + " RPM" + pwmSuffix;
       }
-      lines.push("- **传感器温度**：最高 " + sys.max_temp_c.toFixed(1) + " °C" + fanTxt);
+      lines.push("- **传感器温度**：最高 " + Number(sys.max_temp_c).toFixed(1) + " °C" + fanTxt);
     } else if (sysFansMd.length) {
       const maxRpm = Math.max(...sysFansMd.map((f) => Number(f.rpm) || 0));
-      lines.push("- **风扇转速**：" + (sysFansMd.length > 1 ? sysFansMd.length + " 路（最高 " + maxRpm + " RPM" + pwmSuffix + "）" : maxRpm + " RPM" + pwmSuffix));
+      lines.push("- **风扇实时转速**：" + (sysFansMd.length > 1 ? sysFansMd.length + " 路（当前最高 " + maxRpm + " RPM" + pwmSuffix + "）" : maxRpm + " RPM" + pwmSuffix));
     }
     lines.push("");
 
@@ -1106,7 +1114,7 @@
             }
           : { k: "高速缓存(A) / 主存(B)", v: fmtTierSafe(em.dev.life_time_typ_a) + " / " + fmtTierSafe(em.dev.life_time_typ_b) };
       const thirdKv = em.showEst
-        ? { k: em.smartCalibrated ? "推算剩余可写额度" : "保守剩余可写额度", v: em.remainBytes != null ? fmtBytesHuman(em.remainBytes) : "—" }
+        ? { k: em.smartCalibrated ? "推算剩余可写额度" : (em.tierCalibrated ? "实测校准剩余额度" : "保守剩余可写额度"), v: em.remainBytes != null ? fmtBytesHuman(em.remainBytes) : "—" }
         : (!em.isSmart
           ? {
               k: "官方备用块 (EOL)",
@@ -1162,21 +1170,22 @@
       );
       if (daysArr.length && hasDailyData) {
         const vals = daysArr.map((d) => (Number(d.written_bytes) || 0) / 1e9);
+        const records = daysArr.map((d) => Number(d.tracked_secs) > 0 || Number(d.written_bytes) > 0 || Number(d.untimed_bytes) > 0);
         const avgGB = (Number(em.daily.avg_daily_bytes_30d || em.daily.stable_daily_bytes || em.stableDaily) || 0) / 1e9;
-        const trackedDays = Number(em.daily.tracked_days) || 0;
-        const multiDay = trackedDays >= 1;
+        const activeDays = records.filter(Boolean).length;
+        const multiDay = activeDays >= 2;
         const spikeMult = Number(report.spike_multiplier) || 2.5;
         const warnGB = Number(report.daily_write_warn_gb) || 20;
         const isEMMCTarget = !em.isSmart || em.dev.kind === "emmc_nvme_bridge" || em.dev.kind === "emmc_sata_bridge";
         const maxBarGB = Math.max(0, ...vals);
-        const maxGB = trackedDays >= 2 ? Math.max(0.2, maxBarGB, avgGB * 1.4) : Math.max(0.05, maxBarGB * 1.25);
+        const maxGB = multiDay ? Math.max(0.2, maxBarGB, avgGB * 1.4) : Math.max(0.05, maxBarGB * 1.25);
 
         ctx.textAlign = "right";
         ctx.fillStyle = T.faint;
         ctx.font = "600 14px " + FONT_MONO;
         let chartSummaryText = "";
         if (multiDay) {
-          chartSummaryText = "均值 " + avgGB.toFixed(2) + " GB/天 · 峰值 " + maxBarGB.toFixed(2) + " GB";
+          chartSummaryText = "抗尖峰参考日均 " + avgGB.toFixed(2) + " GB/天 · 单日最高 " + maxBarGB.toFixed(2) + " GB";
         } else {
           const todayB = em.daily.today_written_bytes;
           const todaySecs = Number(em.daily.today_tracked_seconds) || 0;
@@ -1195,8 +1204,8 @@
         const pw = chartW - 40;
         const ph = 82;
 
-        // 均值虚线
-        if (trackedDays >= 2 && avgGB > 0) {
+        // 抗尖峰参考日均虚线
+        if (multiDay && avgGB > 0) {
           const avgY = py + ph * (1 - Math.min(1, avgGB / maxGB));
           ctx.save();
           ctx.beginPath();
@@ -1213,6 +1222,7 @@
         const slot = pw / daysArr.length;
         const bw = Math.max(8, slot - 7);
         vals.forEach((v, idx) => {
+          if (!records[idx]) return;
           const bx = px + idx * slot + (slot - bw) / 2;
           const bh = v > 0 ? Math.max(5, (v / maxGB) * ph) : 3;
           const by = py + ph - bh;
@@ -1266,7 +1276,7 @@
     const fanMaxRpm = sysFans.length ? Math.max(...sysFans.map((f) => Number(f.rpm) || 0)) : 0;
     const fanPwmSuffix = fanPWMSummary(sysFans);
     const fanText = sysFans.length
-      ? ("风扇 " + (sysFans.length > 1 ? sysFans.length + " 路最高 " : "") + fanMaxRpm + " RPM" + fanPwmSuffix)
+      ? ("风扇实时转速 " + (sysFans.length > 1 ? sysFans.length + " 路当前最高 " : "") + fanMaxRpm + " RPM" + fanPwmSuffix)
       : "未读取风扇转速";
 
     const bento = [
@@ -1283,12 +1293,12 @@
       {
         label: "物理网卡实时吞吐",
         val: "↓ " + fmtBpsHuman(sys.rx_bytes_per_sec) + "   ↑ " + fmtBpsHuman(sys.tx_bytes_per_sec),
-        sub: "实时下行与上行速率快照",
+        sub: sys.rx_bytes_per_sec != null && sys.tx_bytes_per_sec != null ? "实时下行与上行速率快照" : "实时网络吞吐未采集",
         smallVal: true,
       },
       {
-        label: "核心温度与风扇",
-        val: sys.max_temp_c > 0 ? sys.max_temp_c.toFixed(1) + " °C" : "—",
+        label: "最高温区温度与风扇",
+        val: sys.max_temp_c != null && Number.isFinite(Number(sys.max_temp_c)) ? Number(sys.max_temp_c).toFixed(1) + " °C" : "—",
         sub: fanText + (sys.zones && sys.zones.length ? " · 监测 " + sys.zones.length + " 路温感" : ""),
       },
     ];

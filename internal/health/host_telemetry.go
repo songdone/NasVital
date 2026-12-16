@@ -23,6 +23,7 @@ type HostCPUInterval struct {
 	TotalTicks  uint64
 	BusyTicks   uint64
 	UserTicks   uint64
+	SystemTicks uint64
 	IOWaitTicks uint64
 }
 
@@ -102,11 +103,17 @@ func cpuHostInterval(prev, cur cpuCounters, span HostInterval) HostCPUInterval {
 	if total == 0 {
 		return HostCPUInterval{}
 	}
+	systemTicks, overflow1 := bits.Add64(deltas[2], deltas[5], 0)
+	systemTicks, overflow2 := bits.Add64(systemTicks, deltas[6], 0)
+	if overflow1 != 0 || overflow2 != 0 {
+		return HostCPUInterval{}
+	}
 	return HostCPUInterval{
 		HostInterval: span,
 		TotalTicks:   total,
 		BusyTicks:    total - deltas[3] - deltas[4],
 		UserTicks:    deltas[0] + deltas[1],
+		SystemTicks:  systemTicks,
 		IOWaitTicks:  deltas[4],
 	}
 }

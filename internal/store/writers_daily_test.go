@@ -173,3 +173,24 @@ func TestWritersDateDoesNotUseZeroDeltaMetadata(t *testing.T) {
 		t.Fatalf("date picked up unrelated metadata: %+v", dated)
 	}
 }
+
+func TestWritersDailyTotalsPreserveUnknownScopeFromMeasuredInterval(t *testing.T) {
+	ws, err := OpenWritersDaily(t.TempDir(), 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	ws.RecordDeltas(now, []WriterDelta{{
+		Key: "mystery|", Name: "mystery", Category: "app",
+		Target: "sysdisk", DateTarget: "unknown", DateUnknown: true,
+		DeltaBytes: 1024, BootTotal: 2048,
+	}})
+	day, _, _ := ws.Top("day", now, nil, 10)
+	if len(day) != 1 || !day[0].ScopeUnknown {
+		t.Fatalf("day record missing unknown scope: %+v", day)
+	}
+	total, _, _ := ws.Top("total", now, nil, 10)
+	if len(total) != 1 || !total[0].ScopeUnknown {
+		t.Fatalf("total record dropped unknown measured scope: %+v", total)
+	}
+}

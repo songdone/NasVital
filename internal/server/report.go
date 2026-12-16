@@ -145,6 +145,7 @@ type ReportSystem struct {
 	TxBytesPerSec *float64             `json:"tx_bytes_per_sec"`
 	MaxTempC      *float64             `json:"max_temp_c"`
 	Fans          []health.FanSensor   `json:"fans,omitempty"`
+	StoppedFans   []health.FanSensor   `json:"stopped_fans,omitempty"`
 	Zones         []health.ThermalZone `json:"zones,omitempty"`
 }
 
@@ -192,7 +193,10 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	} else if q == "false" || q == "0" {
 		maskModel = false
 	}
-	targetDev := r.URL.Query().Get("device")
+	targetDev := strings.TrimSpace(r.URL.Query().Get("device"))
+	if strings.HasPrefix(targetDev, "/dev/") {
+		targetDev = filepath.Base(targetDev)
+	}
 
 	hostLabel := "NAS 设备（已隐藏主机名）"
 	if s.cfg.Demo {
@@ -233,6 +237,19 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 
 	if targetDev == "" && len(emmcDevs) > 0 {
 		targetDev = emmcDevs[0].Name
+	} else if targetDev != "" && len(emmcDevs) > 0 {
+		matched := false
+		for _, d := range emmcDevs {
+			if d.Name == targetDev {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			// The report's daily summary belongs to the primary system disk.
+			// Do not attach a physical data disk's daily history to an eMMC card.
+			targetDev = emmcDevs[0].Name
+		}
 	}
 
 	repEMMC := make([]ReportEMMC, 0, len(emmcDevs))
@@ -364,6 +381,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		dailySummary = s.dailyIO.Summary(targetDev, 30, s.hist, devSize)
+		s.applyDemoDailySummary(&dailySummary, targetDev)
 	}
 
 	// 优先纳入落盘至系统盘/eMMC 的活跃进程（按 name|container 去重，最多 5 个），再按需补足其他磁盘进程，明确携带 target 标签防止混淆
@@ -424,6 +442,10 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	for i := range fans {
 		fans[i].Name, fans[i].Label = sanitizeText(fans[i].Name), sanitizeText(fans[i].Label)
 	}
+	stoppedFans := append([]health.FanSensor(nil), sys.Thermal.StoppedFans...)
+	for i := range stoppedFans {
+		stoppedFans[i].Name, stoppedFans[i].Label = sanitizeText(stoppedFans[i].Name), sanitizeText(stoppedFans[i].Label)
+	}
 
 	repDisks := make([]ReportDisk, 0, len(sys.Disks))
 	rank := map[string]int{"unknown": 0, "ok": 1, "warn": 2, "crit": 3}
@@ -443,6 +465,11 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		effLvl := d.Level
 		if st.ShowLifespanEstimate && effLvl == "ok" && isShortRemainLifespan(*d, dailySummary, sanTarget, st.EnduranceFactor) {
 			effLvl = "warn"
+			d.Level = "warn"
+			d.LevelLabel = "预计剩余时长偏短"
+			if d.Headline != "" && !strings.Contains(d.Headline, "剩余") {
+				d.Headline = "按当前写入速度，预计剩余时长不足 180 天；" + d.Headline
+			}
 			emmcShortLife++
 		}
 		if rank[effLvl] > rank[overall] {
@@ -576,6 +603,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 			TxBytesPerSec: observedMetric(sys.Network.TxBytesPerSec, sys.Network.Available),
 			MaxTempC:      maxTemp,
 			Fans:          fans,
+			StoppedFans:   stoppedFans,
 			Zones:         zones,
 		},
 		Disks:      repDisks,

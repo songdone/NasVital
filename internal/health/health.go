@@ -392,10 +392,18 @@ func (s *Sampler) sampleCPU(procRoot string, observed *hostObservation) CPUInfo 
 	pct := func(ticks uint64) float64 { return clampPct(float64(ticks) / float64(interval.TotalTicks) * 100) }
 	info.UsagePercent = pct(interval.BusyTicks)
 	info.UserPercent = pct(interval.UserTicks)
-	info.SystemPercent = pct(interval.BusyTicks - interval.UserTicks)
+	info.SystemPercent = pct(interval.SystemTicks)
 	info.IOWaitPercent = pct(interval.IOWaitTicks)
 	info.Available, info.Note = true, ""
 	return info
+}
+
+func validTemperatureCelsius(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= -40 && v <= 140
+}
+
+func validTemperatureMilliC(v float64) bool {
+	return validTemperatureCelsius(v / 1000)
 }
 
 func clampPct(v float64) float64 {
@@ -471,8 +479,11 @@ func readLoadAvg(procRoot string) (l1, l5, l15 float64, runP, totP int, ok bool)
 	}
 	parts := strings.SplitN(fields[3], "/", 2)
 	if len(parts) == 2 {
-		runP, _ = strconv.Atoi(parts[0])
-		totP, _ = strconv.Atoi(parts[1])
+		rp, errR := strconv.Atoi(parts[0])
+		tp, errT := strconv.Atoi(parts[1])
+		if errR == nil && errT == nil && rp >= 0 && tp >= 0 {
+			runP, totP = rp, tp
+		}
 	}
 	return roundTo(v1, 2), roundTo(v5, 2), roundTo(v15, 2), runP, totP, true
 }
@@ -532,11 +543,24 @@ func collectMemory(procRoot string, observed *hostObservation) MemInfo {
 	if observed != nil {
 		observed.memory, observed.memoryAt = pct, time.Now()
 	}
-	cached := vals["Buffers"] + vals["Cached"] + vals["SReclaimable"]
-	swapTotal := vals["SwapTotal"]
-	swapUsed := swapTotal - vals["SwapFree"]
-	if swapUsed < 0 {
-		swapUsed = 0
+	cached := int64(0)
+	for _, key := range []string{"Buffers", "Cached", "SReclaimable"} {
+		if v, ok := vals[key]; ok && v > 0 {
+			cached += v
+		}
+	}
+	swapTotal, hasSwapTotal := vals["SwapTotal"]
+	swapFree, hasSwapFree := vals["SwapFree"]
+	var swapUsed int64
+	if !hasSwapTotal || !hasSwapFree || swapTotal < 0 || swapFree < 0 {
+		swapTotal, swapUsed = 0, 0
+	} else {
+		swapUsed = swapTotal - swapFree
+		if swapUsed < 0 {
+			swapUsed = 0
+		} else if swapUsed > swapTotal {
+			swapUsed = swapTotal
+		}
 	}
 
 	return MemInfo{
@@ -824,7 +848,7 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 				continue
 			}
 			v, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64)
-			if err != nil || !(v > 0 && v <= 140000) {
+			if err != nil || !validTemperatureMilliC(v) {
 				continue
 			}
 			typeRaw, _ := os.ReadFile(filepath.Join(thermalBase, e.Name(), "type"))
@@ -1039,7 +1063,7 @@ func collectThermalAndFansWithOpts(sysRoot string, opts ProbeOptions, sampler *S
 						continue
 					}
 					v, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64)
-					if err != nil || !(v > 0 && v <= 140000) {
+					if err != nil || !validTemperatureMilliC(v) {
 						continue
 					}
 					fullName := displayChip

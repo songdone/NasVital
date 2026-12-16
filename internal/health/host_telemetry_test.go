@@ -20,7 +20,7 @@ func TestHostObservationIntervalsAndResets(t *testing.T) {
 		network: map[string]hostNetworkCounter{"eth0": {identity: "3", netCounters: netCounters{rxBytes: 301, txBytes: 400}}},
 	}
 	got := cur.since(prev)
-	if got.CPU.TotalTicks != 100 || got.CPU.BusyTicks != 45 || got.CPU.UserTicks != 35 || got.CPU.IOWaitTicks != 5 || got.CPU.End.Sub(got.CPU.Start) != 25*time.Second {
+	if got.CPU.TotalTicks != 100 || got.CPU.BusyTicks != 45 || got.CPU.UserTicks != 35 || got.CPU.SystemTicks != 10 || got.CPU.IOWaitTicks != 5 || got.CPU.End.Sub(got.CPU.Start) != 25*time.Second {
 		t.Fatalf("CPU telemetry should preserve raw counters and time: %+v", got.CPU)
 	}
 	if got.Memory.UsedPercent != 37.3 || got.Memory.End.Sub(got.Memory.Start) != 23*time.Second {
@@ -49,5 +49,17 @@ func TestHostObservationIntervalsAndResets(t *testing.T) {
 	cur.netSource = "self"
 	if got := cur.since(prev); !got.Network.End.IsZero() {
 		t.Fatalf("source transition should invalidate the network interval: %+v", got.Network)
+	}
+}
+
+func TestCPUSystemTicksExcludeSteal(t *testing.T) {
+	prev := cpuCounters{user: 100, system: 100, idle: 500, irq: 10, softirq: 5, steal: 20, cores: 4}
+	cur := cpuCounters{user: 120, system: 130, idle: 540, irq: 15, softirq: 10, steal: 60, cores: 4}
+	got := cpuHostInterval(prev, cur, HostInterval{Start: time.Unix(0, 0), End: time.Unix(60, 0)})
+	if got.SystemTicks != 40 { // system(+30)+irq(+5)+softirq(+5), excluding steal(+40)
+		t.Fatalf("SystemTicks = %d, want 40", got.SystemTicks)
+	}
+	if got.BusyTicks != 100 || got.UserTicks != 20 || got.TotalTicks != 140 {
+		t.Fatalf("unexpected interval: %+v", got)
 	}
 }

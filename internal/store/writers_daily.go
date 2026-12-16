@@ -407,14 +407,19 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 
 			tot, tExists := s.totals[d.Key]
 			if !tExists {
+				target := dateTarget
+				if d.DateTarget == "" {
+					target = d.Target
+				}
 				tot = &WriterDayRecord{
-					Key:         d.Key,
-					Name:        d.Name,
-					Container:   d.Container,
-					Category:    d.Category,
-					Target:      d.Target,
-					Command:     d.Command,
-					ActiveFiles: files,
+					Key:          d.Key,
+					Name:         d.Name,
+					Container:    d.Container,
+					Category:     d.Category,
+					Target:       target,
+					ScopeUnknown: d.DateTarget != "" && d.DateUnknown,
+					Command:      d.Command,
+					ActiveFiles:  files,
 				}
 				s.totals[d.Key] = tot
 			}
@@ -425,7 +430,13 @@ func (s *WritersDailyStore) RecordDeltas(now time.Time, deltas []WriterDelta) {
 			if d.Command != "" {
 				tot.Command = d.Command
 			}
-			tot.Target = nextRecordTarget(d.Name, tot.Target, d.Target, len(tot.ActiveFiles) > 0, d.HasFileEvidence)
+			if d.DateTarget == "" {
+				tot.Target = nextRecordTarget(d.Name, tot.Target, d.Target, len(tot.ActiveFiles) > 0, d.HasFileEvidence)
+			} else {
+				scopes := WriterScopesFromHint(tot.Target, tot.ScopeUnknown) | WriterScopesFromHint(dateTarget, d.DateUnknown)
+				tot.Target = mergeStoredTarget(tot.Target, dateTarget)
+				tot.ScopeUnknown = scopes&WriterScopeUnknown != 0
+			}
 			if len(files) > 0 {
 				tot.ActiveFiles = files
 			}

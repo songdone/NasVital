@@ -112,3 +112,57 @@ func TestLegacyDemoArchiveIsPreservedButExcluded(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyMixedDemoArchiveRecoversEMMCDailyHistory(t *testing.T) {
+	dir, sys, proc := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(sys, "block"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Local()
+	oldDate := now.AddDate(0, 0, -3).Format("2006-01-02")
+	legacy, err := json.Marshal(map[string][]store.DailyIORecord{
+		"mmcblk0（演示数据）": {{Date: oldDate, WrittenBytes: 1850000000, TrackedSecs: 86400}},
+		"sda":           {{Date: oldDate, WrittenBytes: 42000000000, TrackedSecs: 86400}},
+		"mmcblk0":       {{Date: oldDate, WrittenBytes: 777777, TrackedSecs: 86400}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "daily_io.json")
+	if err := os.WriteFile(path, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{DataDir: dir, ProcRoot: proc, SysRoot: sys}
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !s.archiveIsolated {
+		t.Fatal("mixed legacy archive should remain isolated from real collection")
+	}
+	res := httptest.NewRecorder()
+	s.handleDailyIO(res, httptest.NewRequest(http.MethodGet, "/api/daily-io?device=mmcblk0&days=30", nil))
+	if res.Code != http.StatusOK {
+		t.Fatalf("daily response status=%d", res.Code)
+	}
+	var summary store.DailyIOSummary
+	if err := json.Unmarshal(res.Body.Bytes(), &summary); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, day := range summary.Days {
+		if day.Date == oldDate && day.WrittenBytes == 777777 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("old real eMMC history was not recovered: %s", res.Body.String())
+	}
+	if unchanged, err := os.ReadFile(path); err != nil || !bytes.Equal(unchanged, legacy) {
+		t.Fatalf("original mixed archive changed, read error=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "collected-history", "daily_io.json")); err != nil {
+		t.Fatalf("recovered archive was not persisted: %v", err)
+	}
+}
